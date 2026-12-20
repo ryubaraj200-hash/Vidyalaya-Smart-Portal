@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   collection,
   doc,
@@ -14,12 +14,20 @@ import {
   Edit3,
   FileText,
   Lock,
+  Move,
   Plus,
   Printer,
+  RotateCcw,
   Trash2,
   Unlock,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import {
+  EmblemPos,
+  HeadTeacherSeal,
+  SchoolOfficialStamp,
+  ShatkonaBookLogo,
+} from '../components/SchoolEmblems';
 import { usePortal } from '../context/PortalContext';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
@@ -65,6 +73,49 @@ export function LetterheadModule() {
     templateType: 'Notice' as LetterTemplateType,
     isFinalized: false,
   });
+
+  // Live-synced School Name, Address & Head Teacher overrides (empty = auto-synced from School Profile!)
+  const [customSchoolName, setCustomSchoolName] = useState('');
+  const [customSchoolAddress, setCustomSchoolAddress] = useState('');
+  const [customHeadTeacherName, setCustomHeadTeacherName] = useState('');
+
+  // Draggable Shatkona+Book Logo, Official School Stamp & Head Teacher Seal controls
+  const [showLogo, setShowLogo] = useState(true);
+  const [showStamp, setShowStamp] = useState(true);
+  const [showHeadSeal, setShowHeadSeal] = useState(true);
+  const [stampInk, setStampInk] = useState<'#1d4ed8' | '#9f1239'>('#1d4ed8');
+  const [emblemSize, setEmblemSize] = useState(104);
+  const [logoPos, setLogoPos] = useState<EmblemPos>({ xPct: 12, yPct: 14 });
+  const [stampPos, setStampPos] = useState<EmblemPos>({ xPct: 50, yPct: 83 });
+  const [headSealPos, setHeadSealPos] = useState<EmblemPos>({ xPct: 83, yPct: 81 });
+
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef<'logo' | 'stamp' | 'headSeal' | null>(null);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const active = draggingRef.current;
+    if (!active || !sheetRef.current) return;
+    const rect = sheetRef.current.getBoundingClientRect();
+    const xPct = Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(8, Math.min(92, ((e.clientY - rect.top) / rect.height) * 100));
+    if (active === 'logo') setLogoPos({ xPct, yPct });
+    else if (active === 'stamp') setStampPos({ xPct, yPct });
+    else setHeadSealPos({ xPct, yPct });
+  };
+
+  const handlePointerUp = () => {
+    draggingRef.current = null;
+  };
+
+  const displaySchoolName = customSchoolName.trim() || schoolProfile.schoolNameNp;
+  const displaySchoolNameEn = customSchoolName.trim()
+    ? ''
+    : schoolProfile.schoolNameEn;
+  const displayAddress =
+    customSchoolAddress.trim() ||
+    `${schoolProfile.palika} - ${schoolProfile.ward}, ${schoolProfile.district}`;
+  const displayHeadTeacherName =
+    customHeadTeacherName.trim() || schoolProfile.headTeacherName || '';
 
   useEffect(() => {
     const q = query(
@@ -406,9 +457,133 @@ export function LetterheadModule() {
             </form>
           ) : null}
 
+          {/* Live-Synced School Name, Head Teacher & Draggable Emblem Controls */}
+          <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-3 no-print">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-amber-950 font-devanagari flex items-center gap-1.5">
+                <Move className="w-3.5 h-3.5" /> लोगो, छाप र प्रधानाध्यापक सेटिङ (अटो सिंक)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoPos({ xPct: 12, yPct: 14 });
+                  setStampPos({ xPct: 50, yPct: 83 });
+                  setHeadSealPos({ xPct: 83, yPct: 81 });
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f2744] hover:underline cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" /> रिसेट
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-700 mb-0.5 font-devanagari">
+                  विद्यालयको नाम (लोगो र छापमा स्वतः आउँछ)
+                </label>
+                <input
+                  value={customSchoolName}
+                  onChange={(e) => setCustomSchoolName(e.target.value)}
+                  placeholder={schoolProfile.schoolNameNp}
+                  className="w-full px-2.5 py-1.5 text-xs border border-amber-300/80 rounded-lg bg-white font-devanagari"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-700 mb-0.5 font-devanagari">
+                  ठेगाना (छाप र लोगोमा)
+                </label>
+                <input
+                  value={customSchoolAddress}
+                  onChange={(e) => setCustomSchoolAddress(e.target.value)}
+                  placeholder={`${schoolProfile.palika} - ${schoolProfile.ward}, ${schoolProfile.district}`}
+                  className="w-full px-2.5 py-1.5 text-xs border border-amber-300/80 rounded-lg bg-white font-devanagari"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-700 mb-0.5 font-devanagari">
+                  प्रधानाध्यापकको नाम (Auto Synced)
+                </label>
+                <input
+                  value={customHeadTeacherName}
+                  onChange={(e) => setCustomHeadTeacherName(e.target.value)}
+                  placeholder={schoolProfile.headTeacherName || 'Head Teacher'}
+                  className="w-full px-2.5 py-1.5 text-xs border border-amber-300/80 rounded-lg bg-white font-devanagari"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-3 text-xs font-devanagari">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={showLogo} onChange={(e) => setShowLogo(e.target.checked)} />
+                  षट्कोण किताब लोगो
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={showStamp} onChange={(e) => setShowStamp(e.target.checked)} />
+                  विद्यालयको छाप
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={showHeadSeal} onChange={(e) => setShowHeadSeal(e.target.checked)} />
+                  प्रधानाध्यापक छाप
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogoPos({ xPct: 12, yPct: 14 });
+                    setStampPos({ xPct: 50, yPct: 83 });
+                  }}
+                  className="px-2 py-1 text-[11px] font-semibold bg-white border border-amber-300 rounded hover:bg-amber-100 cursor-pointer font-devanagari"
+                >
+                  लोगो छेउ · छाप बीच
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogoPos({ xPct: 50, yPct: 10 });
+                    setStampPos({ xPct: 84, yPct: 82 });
+                  }}
+                  className="px-2 py-1 text-[11px] font-semibold bg-white border border-amber-300 rounded hover:bg-amber-100 cursor-pointer font-devanagari"
+                >
+                  लोगो बीच · छाप छेउ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStampInk(stampInk === '#1d4ed8' ? '#9f1239' : '#1d4ed8')}
+                  className="px-2 py-1 text-[11px] font-semibold bg-white border border-amber-300 rounded hover:bg-amber-100 cursor-pointer font-devanagari"
+                >
+                  छाप रङ: {stampInk === '#1d4ed8' ? 'नीलो' : 'रातो'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-700 font-devanagari">
+              <span>आकार:</span>
+              <input
+                type="range"
+                min={72}
+                max={145}
+                value={emblemSize}
+                onChange={(e) => setEmblemSize(Number(e.target.value))}
+                className="w-40"
+              />
+              <span className="tabular-nums font-mono">{emblemSize}px</span>
+              <span className="text-[10px] text-amber-900/80">
+                * लेटरप्याडमा रहेको लोगो वा छापलाई सिधै समातेर (Drag गरेर) जतासुकै सार्न सक्नुहुन्छ।
+              </span>
+            </div>
+          </div>
+
           {/* Official A4 Letterhead Preview */}
           {previewData ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 lg:p-12 print-sheet">
+            <div
+              ref={sheetRef}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerLeave={handlePointerUp}
+              className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-8 lg:p-12 print-sheet"
+            >
               {selected && !editing && isStaff && (
                 <div className="flex flex-wrap items-center justify-end gap-2 mb-6 pb-4 border-b border-slate-100 no-print">
                   <button
@@ -436,44 +611,42 @@ export function LetterheadModule() {
               )}
 
               {/* Letterhead Masthead */}
-              <div className="flex items-center justify-between gap-4 pb-5 border-b-2 border-[#9f1239]">
-                <div className="w-20 h-20 shrink-0 flex items-center justify-center">
-                  {schoolProfile.logoDataUrl ? (
+              <div className="relative z-10 flex items-center justify-between gap-4 pb-5 border-b-2 border-[#9f1239]">
+                <div className="w-24 h-20 shrink-0 flex items-center justify-center">
+                  {!showLogo && schoolProfile.logoDataUrl ? (
                     <img
                       src={schoolProfile.logoDataUrl}
                       alt="School Logo"
                       className="w-20 h-20 object-contain"
                     />
-                  ) : (
-                    <div className="w-16 h-16 rounded-full border-2 border-[#9f1239] text-[#9f1239] flex items-center justify-center font-bold text-xl">
-                      V
-                    </div>
-                  )}
+                  ) : null}
                 </div>
                 <div className="text-center flex-1">
                   <p className="text-xs font-medium text-[#9f1239] font-devanagari">
                     {schoolProfile.motto}
                   </p>
                   <h2 className="text-2xl font-bold text-[#9f1239] font-devanagari tracking-tight mt-0.5">
-                    {schoolProfile.schoolNameNp}
+                    {displaySchoolName}
                   </h2>
-                  <p className="text-base font-bold text-[#0f2744]">
-                    {schoolProfile.schoolNameEn}
-                  </p>
+                  {displaySchoolNameEn && (
+                    <p className="text-base font-bold text-[#0f2744]">
+                      {displaySchoolNameEn}
+                    </p>
+                  )}
                   <p className="text-xs text-slate-700 mt-1">
-                    {schoolProfile.palika} - Ward {schoolProfile.ward}, {schoolProfile.district}, {schoolProfile.province}
+                    {displayAddress}, {schoolProfile.province}
                   </p>
                   <p className="text-xs text-slate-600 tabular-nums">
                     Estd: {schoolProfile.establishedYear} · IEMIS: {schoolProfile.iemisCode} · Phone: {schoolProfile.phone} · {schoolProfile.email}
                   </p>
                 </div>
-                <div className="w-20 shrink-0 text-right text-[11px] text-slate-500 font-mono">
+                <div className="w-24 shrink-0 text-right text-[11px] text-slate-500 font-mono">
                   आ.व. {schoolProfile.fiscalYearBs}
                 </div>
               </div>
 
               {/* Meta Row */}
-              <div className="flex items-start justify-between text-sm text-slate-800 mt-6 mb-8 tabular-nums">
+              <div className="relative z-10 flex items-start justify-between text-sm text-slate-800 mt-6 mb-8 tabular-nums">
                 <div className="space-y-1">
                   <p>
                     <span className="font-semibold font-devanagari">पत्र संख्या:</span>{' '}
@@ -490,24 +663,103 @@ export function LetterheadModule() {
                 </div>
               </div>
 
-              <div className="whitespace-pre-line text-sm text-slate-900 font-devanagari mb-6">
+              <div className="relative z-10 whitespace-pre-line text-sm text-slate-900 font-devanagari mb-6">
                 {previewData.recipient}
               </div>
 
-              <div className="text-center font-bold text-base text-slate-900 font-devanagari underline underline-offset-4 mb-6">
+              <div className="relative z-10 text-center font-bold text-base text-slate-900 font-devanagari underline underline-offset-4 mb-6">
                 विषय: {previewData.subject}
               </div>
 
-              <div className="whitespace-pre-line text-sm text-slate-800 font-devanagari leading-7 min-h-[200px]">
+              <div className="relative z-10 whitespace-pre-line text-sm text-slate-800 font-devanagari leading-7 min-h-[200px]">
                 {previewData.body}
               </div>
 
-              <div className="mt-16 flex justify-end">
+              <div className="relative z-10 mt-20 flex justify-end">
                 <div className="text-center text-sm text-slate-900 pt-2 border-t border-slate-400 w-56">
-                  <p className="font-semibold">{schoolProfile.headTeacherName}</p>
+                  <p className="font-semibold font-devanagari min-h-[20px]">
+                    {displayHeadTeacherName}
+                  </p>
                   <p className="text-xs text-slate-600 font-devanagari">प्रधानाध्यापक (Head Teacher)</p>
                 </div>
               </div>
+
+              {/* Draggable Emblem 1: Circular Ring + Shatkona + Open Book Logo */}
+              {showLogo && (
+                <div
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    draggingRef.current = 'logo';
+                  }}
+                  style={{
+                    left: `${logoPos.xPct}%`,
+                    top: `${logoPos.yPct}%`,
+                    transform: 'translate(-50%, -50%)',
+                    touchAction: 'none',
+                  }}
+                  title="Drag to move Shatkona Book Logo"
+                  className="absolute z-20 cursor-grab active:cursor-grabbing hover:ring-2 hover:ring-dashed hover:ring-[#0f2744]/50 rounded-full print:hover:ring-0"
+                >
+                  <ShatkonaBookLogo
+                    schoolName={displaySchoolName}
+                    subtitle={displayAddress}
+                    size={emblemSize}
+                    idSuffix="lh-logo"
+                  />
+                </div>
+              )}
+
+              {/* Draggable Emblem 2: Official Round School Stamp (छाप) */}
+              {showStamp && (
+                <div
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    draggingRef.current = 'stamp';
+                  }}
+                  style={{
+                    left: `${stampPos.xPct}%`,
+                    top: `${stampPos.yPct}%`,
+                    transform: 'translate(-50%, -50%) rotate(-8deg)',
+                    touchAction: 'none',
+                  }}
+                  title="Drag to move Official School Stamp"
+                  className="absolute z-20 cursor-grab active:cursor-grabbing hover:ring-2 hover:ring-dashed hover:ring-blue-500/50 rounded-full print:hover:ring-0"
+                >
+                  <SchoolOfficialStamp
+                    schoolName={displaySchoolName}
+                    address={displayAddress}
+                    iemis={schoolProfile.iemisCode}
+                    inkColor={stampInk}
+                    size={emblemSize}
+                    idSuffix="lh-stamp"
+                  />
+                </div>
+              )}
+
+              {/* Draggable Emblem 3: Official Head Teacher Designation Seal */}
+              {showHeadSeal && (
+                <div
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    draggingRef.current = 'headSeal';
+                  }}
+                  style={{
+                    left: `${headSealPos.xPct}%`,
+                    top: `${headSealPos.yPct}%`,
+                    transform: 'translate(-50%, -50%) rotate(-3deg)',
+                    touchAction: 'none',
+                  }}
+                  title="Drag to move Head Teacher Seal"
+                  className="absolute z-20 cursor-grab active:cursor-grabbing hover:ring-2 hover:ring-dashed hover:ring-blue-500/50 rounded-lg print:hover:ring-0"
+                >
+                  <HeadTeacherSeal
+                    headName={displayHeadTeacherName}
+                    schoolName={displaySchoolName}
+                    inkColor={stampInk}
+                    width={Math.round(emblemSize * 1.4)}
+                  />
+                </div>
+              )}
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
