@@ -1,8 +1,13 @@
 import { useState } from 'react';
 import {
+  Award,
+  Banknote,
+  Bell,
   BellRing,
   BookOpen,
+  Boxes,
   Building2,
+  Bus,
   CalendarCheck,
   CalendarDays,
   ClipboardCheck,
@@ -51,6 +56,11 @@ import { SipModule } from './modules/SipModule';
 import { StaffDirectoryModule } from './modules/StaffDirectoryModule';
 import { StudentDemographicsModule } from './modules/StudentDemographicsModule';
 import { SupportDeveloperModule } from './modules/SupportDeveloperModule';
+import { AdmissionsTransportModule } from './modules/AdmissionsTransportModule';
+import { CertificatesModule } from './modules/CertificatesModule';
+import { FeesAccountingModule } from './modules/FeesAccountingModule';
+import { LibraryInventoryModule } from './modules/LibraryInventoryModule';
+import { ParentNotificationsModule } from './modules/ParentNotificationsModule';
 import { MemberApprovalsPanel } from './components/MemberApprovalsPanel';
 import { RoleApprovalGate } from './components/RoleApprovalGate';
 import { ModuleId } from './types/portal';
@@ -84,6 +94,11 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'custom_records', label: 'Custom Record Builder', shortNum: '16', icon: Table2 },
   { id: 'minutes', label: 'Meeting Minute Books', shortNum: '17', icon: FileSignature },
   { id: 'support_dev', label: 'Support Developer', shortNum: '18', icon: HeartHandshake },
+  { id: 'fees', label: 'Fees & Accounting', shortNum: '19', icon: Banknote },
+  { id: 'library_inventory', label: 'Library & Inventory', shortNum: '20', icon: Boxes },
+  { id: 'certificates', label: 'Certificates & TC', shortNum: '21', icon: Award },
+  { id: 'parent_notifications', label: 'Parent Alerts (SMS/Email)', shortNum: '22', icon: Bell },
+  { id: 'admissions_transport', label: 'Admissions & Bus Routes', shortNum: '23', icon: Bus },
   { id: 'approvals', label: 'Member Approvals', icon: UserCheck, headOrDevOnly: true },
   { id: 'developer', label: 'Developer Control', icon: ShieldCheck, devOnly: true },
 ];
@@ -172,6 +187,16 @@ function PortalShell() {
         return <MeetingMinutesModule />;
       case 'support_dev':
         return <SupportDeveloperModule />;
+      case 'fees':
+        return <FeesAccountingModule />;
+      case 'library_inventory':
+        return <LibraryInventoryModule />;
+      case 'certificates':
+        return <CertificatesModule />;
+      case 'parent_notifications':
+        return <ParentNotificationsModule />;
+      case 'admissions_transport':
+        return <AdmissionsTransportModule />;
       case 'approvals':
         return <MemberApprovalsPanel standalone />;
       case 'developer':

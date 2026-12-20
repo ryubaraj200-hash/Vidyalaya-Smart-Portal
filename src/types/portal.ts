@@ -375,6 +375,11 @@ export type ModuleId =
   | 'custom_records'
   | 'minutes'
   | 'support_dev'
+  | 'fees'
+  | 'library_inventory'
+  | 'certificates'
+  | 'parent_notifications'
+  | 'admissions_transport'
   | 'approvals'
   | 'developer';
 
@@ -596,3 +601,169 @@ export interface SupportContribution {
   createdAt?: unknown;
 }
 
+// Module 19 - Fee & Accounting (शुल्क र हिसाबकिताब)
+export type FeePaymentStatus = 'paid' | 'partial' | 'due';
+export type FeePaymentMethod = 'cash' | 'esewa' | 'khalti' | 'bank';
+
+export interface FeeRecord {
+  id: string;
+  receiptNo: string;
+  studentName: string;
+  grade: string;
+  monthBs: string;
+  feeType: string;
+  totalAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  status: FeePaymentStatus;
+  paymentMethod: FeePaymentMethod;
+  paidDateBs: string;
+  notes?: string;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LedgerEntry {
+  id: string;
+  entryType: 'income' | 'expense';
+  dateBs: string;
+  category: string;
+  particulars: string;
+  voucherNo?: string;
+  amount: number;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+// Module 20 - Library & Inventory (पुस्तकालय र जिन्सी भण्डार)
+export interface LibraryBook {
+  id: string;
+  bookCode: string;
+  title: string;
+  author: string;
+  category: string;
+  totalCopies: number;
+  availableCopies: number;
+  shelfLocation?: string;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LibraryLoan {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  borrowerName: string;
+  borrowerRole: string;
+  issueDateBs: string;
+  dueDateBs: string;
+  returnDateBs?: string;
+  status: 'issued' | 'returned';
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface InventoryItem {
+  id: string;
+  itemCode: string;
+  name: string;
+  category: string;
+  unit: string;
+  quantity: number;
+  unitValueNpr: number;
+  condition: 'good' | 'fair' | 'damaged';
+  location: string;
+  purchaseDateBs?: string;
+  notes?: string;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+// Module 21 - Digital Certificates & TC (प्रमाणपत्र र TC)
+export type CertificateType = 'character' | 'transfer' | 'recommendation' | 'appreciation';
+
+export interface IssuedCertificate {
+  id: string;
+  serialNo: string;
+  certType: CertificateType;
+  language: 'np' | 'en';
+  studentName: string;
+  guardianName: string;
+  grade: string;
+  dobBs?: string;
+  rollOrRegNo?: string;
+  conduct: string;
+  reasonOrAchievement?: string;
+  issueDateBs: string;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+// Module 22 - Parent Alerts / SMS & Email Dispatch (अभिभावक सूचना)
+export type ParentNoticeCategory = 'absent' | 'exam' | 'result' | 'meeting' | 'general';
+
+export interface ParentNotice {
+  id: string;
+  category: ParentNoticeCategory;
+  targetAudience: string;
+  title: string;
+  message: string;
+  recipientPhone?: string;
+  recipientEmail?: string;
+  dateBs: string;
+  sentByName: string;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+// Module 23 - Online Admissions & Bus Routes (भर्ना फारम र बस रुट)
+export type AdmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AdmissionApplication {
+  id: string;
+  studentName: string;
+  dobBs: string;
+  gender: 'male' | 'female' | 'other';
+  applyingGrade: string;
+  previousSchool?: string;
+  guardianName: string;
+  phone: string;
+  email?: string;
+  address: string;
+  notes?: string;
+  status: AdmissionStatus;
+  submittedByUid: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface BusRoute {
+  id: string;
+  routeCode: string;
+  routeName: string;
+  vehicleNo: string;
+  driverName: string;
+  driverPhone: string;
+  stopsAndTimes: string;
+  monthlyFareNpr: number;
+  capacity: number;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}

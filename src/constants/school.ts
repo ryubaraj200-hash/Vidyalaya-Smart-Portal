@@ -37,6 +37,8 @@ export const GRADES = [
   'Class 10',
 ] as const;
 
+export const GRADE_LEVELS: string[] = [...GRADES];
+
 export const BS_MONTHS = [
   'Baisakh (बैशाख)',
   'Jestha (जेठ)',
@@ -170,5 +172,14 @@ export const BACKUP_COLLECTIONS = [
   'minuteComments',
   'developerSupportConfig',
   'supportContributions',
+  'feeRecords',
+  'ledgerEntries',
+  'libraryBooks',
+  'libraryLoans',
+  'inventoryItems',
+  'issuedCertificates',
+  'parentNotices',
+  'admissionApplications',
+  'busRoutes',
   'trashBin',
 ] as const;

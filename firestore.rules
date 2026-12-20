@@ -1056,5 +1056,178 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow delete: if isValidId(contribId) && isDeveloper();
     }
+
+    // Module 19: Fee Records (Staff read/write)
+    match /feeRecords/{recId} {
+      allow get: if isValidId(recId) && isStaff();
+      allow list: if isStaff() && existing().visibility == 'school';
+      allow create: if isValidId(recId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && isNonEmptyStr(incoming().studentName, 160)
+        && isNonNegNum(incoming().totalAmount, 10000000)
+        && isNonNegNum(incoming().paidAmount, 10000000)
+        && isNonNegNum(incoming().dueAmount, 10000000)
+        && incoming().status in ['paid', 'partial', 'due']
+        && incoming().paymentMethod in ['cash', 'esewa', 'khalti', 'bank']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(recId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(recId) && isStaff();
+    }
+
+    // Module 19: Income & Expense Ledger (Staff read/write)
+    match /ledgerEntries/{entryId} {
+      allow get: if isValidId(entryId) && isStaff();
+      allow list: if isStaff() && existing().visibility == 'school';
+      allow create: if isValidId(entryId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && incoming().entryType in ['income', 'expense']
+        && isNonEmptyStr(incoming().particulars, 240)
+        && isNonNegNum(incoming().amount, 100000000)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(entryId) && isStaff();
+    }
+
+    // Module 20: Library Books (School read, Staff write)
+    match /libraryBooks/{bookId} {
+      allow get: if isValidId(bookId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(bookId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && isNonEmptyStr(incoming().title, 200)
+        && isNonNegNum(incoming().totalCopies, 10000)
+        && isNonNegNum(incoming().availableCopies, 10000)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bookId) && isStaff();
+    }
+
+    // Module 20: Library Loans (Staff read/write)
+    match /libraryLoans/{loanId} {
+      allow get: if isValidId(loanId) && isStaff();
+      allow list: if isStaff() && existing().visibility == 'school';
+      allow create: if isValidId(loanId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && isNonEmptyStr(incoming().borrowerName, 160)
+        && incoming().status in ['issued', 'returned']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(loanId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(loanId) && isStaff();
+    }
+
+    // Module 20: Inventory / Jinsi Khata (School read, Staff write)
+    match /inventoryItems/{itemId} {
+      allow get: if isValidId(itemId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(itemId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && isNonEmptyStr(incoming().name, 200)
+        && isNonNegNum(incoming().quantity, 1000000)
+        && incoming().condition in ['good', 'fair', 'damaged']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(itemId) && isStaff();
+    }
+
+    // Module 21: Digital Certificates & TC (Staff read/write)
+    match /issuedCertificates/{certId} {
+      allow get: if isValidId(certId) && isStaff();
+      allow list: if isStaff() && existing().visibility == 'school';
+      allow create: if isValidId(certId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && incoming().certType in ['character', 'transfer', 'recommendation', 'appreciation']
+        && incoming().language in ['np', 'en']
+        && isNonEmptyStr(incoming().studentName, 160)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(certId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(certId) && isStaff();
+    }
+
+    // Module 22: Parent Alerts & Notices (School read, Staff write)
+    match /parentNotices/{noticeId} {
+      allow get: if isValidId(noticeId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(noticeId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && incoming().category in ['absent', 'exam', 'result', 'meeting', 'general']
+        && isNonEmptyStr(incoming().title, 200)
+        && isNonEmptyStr(incoming().message, 3000)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(noticeId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(noticeId) && isStaff();
+    }
+
+    // Module 23: Online Admission Applications (Members create & read own, Staff manage all)
+    match /admissionApplications/{appId} {
+      allow get: if isValidId(appId) && (isStaff() || (isSchoolMember() && existing().submittedByUid == request.auth.uid));
+      allow list: if isStaff() || (isSchoolMember() && existing().submittedByUid == request.auth.uid);
+      allow create: if isValidId(appId) && isSchoolMember()
+        && incoming().visibility == 'school'
+        && incoming().submittedByUid == request.auth.uid
+        && incoming().status == 'pending'
+        && isNonEmptyStr(incoming().studentName, 160)
+        && isNonEmptyStr(incoming().guardianName, 160)
+        && isNonEmptyStr(incoming().phone, 40)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(appId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(appId) && isStaff();
+    }
+
+    // Module 23: Bus & Transport Routes (School read, Staff write)
+    match /busRoutes/{routeId} {
+      allow get: if isValidId(routeId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(routeId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdBy == request.auth.uid
+        && isNonEmptyStr(incoming().routeName, 160)
+        && isNonNegNum(incoming().monthlyFareNpr, 1000000)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(routeId) && isStaff()
+        && incoming().visibility == 'school'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(routeId) && isStaff();
+    }
   }
 }

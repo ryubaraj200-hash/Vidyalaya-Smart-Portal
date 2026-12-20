@@ -18,9 +18,14 @@ import {
 } from 'recharts';
 import {
   ArrowUpRight,
+  Award,
+  Banknote,
+  Bell,
   BellRing,
   BookOpen,
+  Boxes,
   Building2,
+  Bus,
   CalendarCheck,
   CalendarDays,
   ClipboardCheck,
@@ -162,7 +167,12 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     { id: 'activities', title: 'ECA & Activities Log', subtitle: 'Calendar Sync & Annual Report', icon: CalendarCheck },
     { id: 'custom_records', title: 'Custom Record Builder', subtitle: 'Scholarship, Mid-Day Meal, etc.', icon: Table2 },
     { id: 'minutes', title: 'Meeting Minute Books', subtitle: 'Staff / SMC / PTA E-Sign', icon: FileSignature },
-    { id: 'support_dev', title: 'Support Developer (QR)', subtitle: 'Official Raj Rai eSewa QR', icon: HeartHandshake },
+    { id: 'support_dev', title: 'Support Developer (QR)', subtitle: 'Official Raj Rai QR', icon: HeartHandshake },
+    { id: 'fees', title: 'Fees & Accounting', subtitle: 'Receipts, Dues & Ledger', icon: Banknote },
+    { id: 'library_inventory', title: 'Library & Inventory', subtitle: 'Books, Loans & Jinsi Khata', icon: Boxes },
+    { id: 'certificates', title: 'Certificates & TC', subtitle: 'Character, TC & Appreciation', icon: Award },
+    { id: 'parent_notifications', title: 'Parent Alerts (SMS/Email)', subtitle: 'Portal, SMS & Email Dispatch', icon: Bell },
+    { id: 'admissions_transport', title: 'Admissions & Bus Routes', subtitle: 'Online Form & Bus Schedule', icon: Bus },
   ];
 
   const isEmpty = counts.demoTotal === 0 && counts.teachers === 0 && counts.letters === 0;
