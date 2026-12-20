@@ -76,34 +76,51 @@ export function SupportDeveloperModule() {
   };
 
   return (
-    <div className="min-h-[60vh] flex flex-col items-center justify-center py-6 px-4">
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm flex items-center justify-center">
+    <div className="min-h-[65vh] flex items-center justify-center p-4">
+      <div className="relative group bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-sm">
         {config.qrDataUrl ? (
           <img
             src={config.qrDataUrl}
-            alt="Developer QR"
-            className="w-72 h-72 sm:w-80 sm:h-80 object-contain rounded-lg"
+            alt="QR"
+            className="w-72 h-72 sm:w-96 sm:h-96 object-contain rounded-xl block"
           />
+        ) : isDeveloper ? (
+          <label className="w-72 h-72 sm:w-96 sm:h-96 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center gap-3 text-slate-400 hover:bg-slate-100 cursor-pointer transition-colors">
+            <QrCode className="w-20 h-20" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <Upload className="w-3.5 h-3.5" />
+              {uploading ? 'Uploading...' : 'QR फोटो राख्नुहोस्'}
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              disabled={uploading}
+              onChange={(e) => void handleQrUpload(e)}
+              className="hidden"
+            />
+          </label>
         ) : (
-          <div className="w-72 h-72 sm:w-80 sm:h-80 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-400">
+          <div className="w-72 h-72 sm:w-96 sm:h-96 bg-slate-50 rounded-xl flex items-center justify-center text-slate-300">
             <QrCode className="w-20 h-20" />
           </div>
         )}
-      </div>
 
-      {isDeveloper && (
-        <label className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 cursor-pointer transition-colors">
-          <Upload className="w-3.5 h-3.5" />
-          {uploading ? 'Uploading...' : config.qrDataUrl ? 'Replace QR' : 'Upload QR'}
-          <input
-            type="file"
-            accept="image/*"
-            disabled={uploading}
-            onChange={(e) => void handleQrUpload(e)}
-            className="hidden"
-          />
-        </label>
-      )}
+        {isDeveloper && config.qrDataUrl && (
+          <label
+            title="Replace QR"
+            className="absolute bottom-3 right-3 p-2 rounded-full bg-white/90 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-white shadow-sm opacity-0 group-hover:opacity-100 focus-within:opacity-100 cursor-pointer transition-opacity"
+          >
+            <Upload className="w-4 h-4" />
+            <input
+              type="file"
+              accept="image/*"
+              disabled={uploading}
+              onChange={(e) => void handleQrUpload(e)}
+              className="hidden"
+            />
+          </label>
+        )}
+      </div>
     </div>
   );
 }
