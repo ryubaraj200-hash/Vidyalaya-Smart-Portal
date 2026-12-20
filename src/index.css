@@ -52,8 +52,29 @@ h1, h2, h3, h4, .font-display {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+  .karya-a4-sheet {
+    page: karya-a4-landscape;
+    width: 100% !important;
+    max-width: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .karya-a4-sheet table {
+    min-width: 0 !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+  }
   @page {
     margin: 12mm;
+  }
+  @page karya-a4-landscape {
+    size: A4 landscape;
+    margin: 5mm;
   }
 }
 
