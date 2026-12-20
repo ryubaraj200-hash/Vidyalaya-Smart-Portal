@@ -181,5 +181,6 @@ export const BACKUP_COLLECTIONS = [
   'parentNotices',
   'admissionApplications',
   'busRoutes',
+  'classNotes',
   'trashBin',
 ] as const;

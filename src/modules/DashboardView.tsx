@@ -22,6 +22,7 @@ import {
   Banknote,
   Bell,
   BellRing,
+  BookMarked,
   BookOpen,
   Boxes,
   Building2,
@@ -173,6 +174,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     { id: 'certificates', title: 'Certificates & TC', subtitle: 'Character, TC & Appreciation', icon: Award },
     { id: 'parent_notifications', title: 'Parent Alerts (SMS/Email)', subtitle: 'Portal, SMS & Email Dispatch', icon: Bell },
     { id: 'admissions_transport', title: 'Admissions & Bus Routes', subtitle: 'Online Form & Bus Schedule', icon: Bus },
+    { id: 'class_notes', title: 'Class Notes & PDF', subtitle: 'Per-Subject Notes & Photos', icon: BookMarked },
   ];
 
   const isEmpty = counts.demoTotal === 0 && counts.teachers === 0 && counts.letters === 0;
@@ -357,7 +359,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
       {/* 9-Module Launchpad Grid */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-slate-900">Portal Modules (1 – 18)</h2>
+          <h2 className="text-lg font-bold text-slate-900">Portal Modules (1 – 24)</h2>
           {isDeveloper && (
             <button
               onClick={() => onNavigate('developer')}

@@ -1229,5 +1229,51 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(routeId) && isStaff();
     }
+
+    // Module 24: Class-Wise & Subject-Wise Notes, PDF & Photos (All approved members read-only, Staff create/update/delete)
+    function isValidClassNote(d) {
+      return d.keys().hasAll(['grade', 'subject', 'title', 'noteType', 'noteText', 'dateBs', 'teacherName', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'grade', 'subject', 'chapter', 'title', 'noteType', 'noteText',
+          'attachmentName', 'attachmentType', 'attachmentDataUrl', 'externalUrl',
+          'dateBs', 'teacherName', 'createdBy', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyStr(d.grade, 40)
+        && isNonEmptyStr(d.subject, 100)
+        && (!('chapter' in d) || isStr(d.chapter, 120))
+        && isNonEmptyStr(d.title, 200)
+        && d.noteType in ['note', 'pdf', 'photo']
+        && isStr(d.noteText, 20000)
+        && (!('attachmentName' in d) || isStr(d.attachmentName, 200))
+        && (!('attachmentType' in d) || isStr(d.attachmentType, 120))
+        && (!('attachmentDataUrl' in d) || isStr(d.attachmentDataUrl, 450000))
+        && (!('externalUrl' in d) || isStr(d.externalUrl, 600))
+        && isNonEmptyStr(d.dateBs, 40)
+        && isNonEmptyStr(d.teacherName, 140)
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /classNotes/{noteId} {
+      allow get: if isValidId(noteId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(noteId) && isStaff()
+        && isValidClassNote(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(noteId) && isStaff()
+        && isValidClassNote(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'grade', 'subject', 'chapter', 'title', 'noteType', 'noteText',
+          'attachmentName', 'attachmentType', 'attachmentDataUrl', 'externalUrl',
+          'dateBs', 'teacherName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(noteId) && isStaff();
+    }
   }
 }

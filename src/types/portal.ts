@@ -380,6 +380,7 @@ export type ModuleId =
   | 'certificates'
   | 'parent_notifications'
   | 'admissions_transport'
+  | 'class_notes'
   | 'approvals'
   | 'developer';
 
@@ -766,6 +767,29 @@ export interface BusRoute {
   stopsAndTimes: string;
   monthlyFareNpr: number;
   capacity: number;
+  createdBy: string;
+  visibility: 'school';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+// Module 24 - Class-Wise & Subject-Wise Notes, PDF & Photos (Teacher Upload, Others View-Only)
+export type ClassNoteType = 'note' | 'pdf' | 'photo';
+
+export interface ClassNote {
+  id: string;
+  grade: string;
+  subject: string;
+  chapter?: string;
+  title: string;
+  noteType: ClassNoteType;
+  noteText: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentDataUrl?: string;
+  externalUrl?: string;
+  dateBs: string;
+  teacherName: string;
   createdBy: string;
   visibility: 'school';
   createdAt?: unknown;

@@ -4,6 +4,7 @@ import {
   Banknote,
   Bell,
   BellRing,
+  BookMarked,
   BookOpen,
   Boxes,
   Building2,
@@ -58,6 +59,7 @@ import { StudentDemographicsModule } from './modules/StudentDemographicsModule';
 import { SupportDeveloperModule } from './modules/SupportDeveloperModule';
 import { AdmissionsTransportModule } from './modules/AdmissionsTransportModule';
 import { CertificatesModule } from './modules/CertificatesModule';
+import { ClassNotesModule } from './modules/ClassNotesModule';
 import { FeesAccountingModule } from './modules/FeesAccountingModule';
 import { LibraryInventoryModule } from './modules/LibraryInventoryModule';
 import { ParentNotificationsModule } from './modules/ParentNotificationsModule';
@@ -99,6 +101,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'certificates', label: 'Certificates & TC', shortNum: '21', icon: Award },
   { id: 'parent_notifications', label: 'Parent Alerts (SMS/Email)', shortNum: '22', icon: Bell },
   { id: 'admissions_transport', label: 'Admissions & Bus Routes', shortNum: '23', icon: Bus },
+  { id: 'class_notes', label: 'Class Notes & PDF', shortNum: '24', icon: BookMarked },
   { id: 'approvals', label: 'Member Approvals', icon: UserCheck, headOrDevOnly: true },
   { id: 'developer', label: 'Developer Control', icon: ShieldCheck, devOnly: true },
 ];
@@ -197,6 +200,8 @@ function PortalShell() {
         return <ParentNotificationsModule />;
       case 'admissions_transport':
         return <AdmissionsTransportModule />;
+      case 'class_notes':
+        return <ClassNotesModule />;
       case 'approvals':
         return <MemberApprovalsPanel standalone />;
       case 'developer':
