@@ -12,14 +12,21 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'icon-maskable.svg', 'apple-touch-icon.png'],
+        includeAssets: [
+          'favicon.ico',
+          'favicon-32x32.png',
+          'favicon-48x48.png',
+          'icon.svg',
+          'icon-maskable.svg',
+          'apple-touch-icon.png',
+        ],
         manifest: {
           id: '/',
           name: 'Vidyalaya Smart Portal',
           short_name: 'Vidyalaya',
           description:
             'Comprehensive Nepali School Management, Communication & Academic Portal with IEMIS, e-signed leave, marks entry, calendar, and meeting minutes.',
-          theme_color: '#0f2744',
+          theme_color: '#0260c4',
           background_color: '#f8fafc',
           display: 'standalone',
           start_url: '/',
