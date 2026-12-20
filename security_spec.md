@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. All writes require an authenticated user with `request.auth.token.email_verified == true`.
-2. Developer/Super Admin privileges are granted strictly to verified emails `ryubaraj200@gmail.com` or `raiyubarj928@gmail.com`, or users explicitly assigned `role == 'developer'` by a Developer.
+2. Developer/Super Admin privileges are granted strictly to verified emails `ryubaraj200@gmail.com`, `raiyubarj928@gmail.com`, or `raiyubaraj928@gmail.com`, or users explicitly assigned `role == 'developer'` by a Developer.
 3. Users can never self-assign elevated roles (`developer`, `head_teacher`) during profile creation or updates.
 4. All single-document operations (`get`, `create`, `update`, `delete`) validate document IDs with `isValidId(id)` (`^[a-zA-Z0-9_\-]+$`, length `<= 128`).
 5. Every collection validates incoming payloads via a standalone `isValid[Entity](data)` helper enforcing strict `hasAll`/`hasOnly` keys on create, type checks, string `.size()` limits, numeric bounds, and array size bounds.

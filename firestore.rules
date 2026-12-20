@@ -25,7 +25,8 @@ service cloud.firestore {
     function isBootstrappedDevEmail() {
       return isVerified() && (
         request.auth.token.email == 'ryubaraj200@gmail.com' ||
-        request.auth.token.email == 'raiyubarj928@gmail.com'
+        request.auth.token.email == 'raiyubarj928@gmail.com' ||
+        request.auth.token.email == 'raiyubaraj928@gmail.com'
       );
     }
     function userDocPath() {

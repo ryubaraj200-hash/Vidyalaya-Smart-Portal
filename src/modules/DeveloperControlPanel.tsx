@@ -78,7 +78,7 @@ export function DeveloperControlPanel() {
         <ShieldCheck className="w-10 h-10 text-slate-300 mx-auto mb-3" />
         <h2 className="text-lg font-bold text-slate-900">Developer Access Only</h2>
         <p className="text-sm text-slate-600 mt-1">
-          This 2-layer protection console is restricted to authorized developers (ryubaraj200@gmail.com / raiyubarj928@gmail.com).
+          This 2-layer protection console is restricted to authorized developers (ryubaraj200@gmail.com / raiyubarj928@gmail.com / raiyubaraj928@gmail.com).
         </p>
       </div>
     );
