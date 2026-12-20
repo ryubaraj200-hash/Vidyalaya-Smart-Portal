@@ -6,8 +6,6 @@ import {
   limit,
   onSnapshot,
   query,
-  serverTimestamp,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
@@ -17,10 +15,10 @@ import {
   RotateCcw,
   ShieldCheck,
   Trash2,
-  UserCog,
   X,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { MemberApprovalsPanel } from '../components/MemberApprovalsPanel';
 import { ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -29,12 +27,11 @@ import {
   formatTimestamp,
   restoreFromTrash,
 } from '../lib/utils';
-import { SupportContribution, TrashItem, UserProfile, UserRole } from '../types/portal';
+import { SupportContribution, TrashItem, UserRole } from '../types/portal';
 
 export function DeveloperControlPanel() {
   const { isDeveloper, schoolProfile, viewAsRole, setViewAsRole, notify } = usePortal();
   const [trash, setTrash] = useState<TrashItem[]>([]);
-  const [users, setUsers] = useState<UserProfile[]>([]);
   const [contributions, setContributions] = useState<SupportContribution[]>([]);
   const [previewScreenshot, setPreviewScreenshot] = useState<SupportContribution | null>(null);
   const [permTarget, setPermTarget] = useState<TrashItem | null>(null);
@@ -56,14 +53,6 @@ export function DeveloperControlPanel() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'trashBin')
     );
 
-    const u2 = onSnapshot(
-      query(collection(db, 'users'), where('uid', '!=', ''), limit(100)),
-      (snap) => {
-        setUsers(snap.docs.map((d) => d.data() as UserProfile));
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'users')
-    );
-
     const u3 = onSnapshot(
       query(collection(db, 'supportContributions'), where('submittedByUid', '!=', ''), limit(100)),
       (snap) => {
@@ -79,7 +68,6 @@ export function DeveloperControlPanel() {
 
     return () => {
       u1();
-      u2();
       u3();
     };
   }, [isDeveloper]);
@@ -141,18 +129,6 @@ export function DeveloperControlPanel() {
       notify(err instanceof Error ? err.message : 'Failed to empty trash.', 'error');
     } finally {
       setEmptyAllOpen(false);
-    }
-  };
-
-  const handleRoleChange = async (u: UserProfile, nextRole: UserRole) => {
-    try {
-      await updateDoc(doc(db, 'users', u.uid), {
-        role: nextRole,
-        updatedAt: serverTimestamp(),
-      });
-      notify(`Updated ${u.displayName} to ${ROLE_LABELS[nextRole].en}.`, 'success');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${u.uid}`);
     }
   };
 
@@ -286,46 +262,8 @@ export function DeveloperControlPanel() {
         )}
       </section>
 
-      {/* User Role Access Control */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center gap-2">
-          <UserCog className="w-5 h-5 text-[#0f2744]" />
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Portal User Role Management</h2>
-            <p className="text-xs text-slate-500">Assign Head Teacher, Subject Teacher, SMC, PTA, or Parent roles.</p>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-xs text-slate-600 border-b border-slate-200">
-              <tr>
-                <th className="px-4 py-3 font-semibold">User</th>
-                <th className="px-4 py-3 font-semibold">Email</th>
-                <th className="px-4 py-3 font-semibold">Assigned Role</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u.uid} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-semibold text-slate-900">{u.displayName}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-600">{u.email}</td>
-                  <td className="px-4 py-3">
-                    <select
-                      value={u.role}
-                      onChange={(e) => void handleRoleChange(u, e.target.value as UserRole)}
-                      className="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white"
-                    >
-                      {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
-                        <option key={r} value={r}>{ROLE_LABELS[r].en}</option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {/* Pending Member Role Requests & User Access Control */}
+      <MemberApprovalsPanel />
 
       {/* Module 18: Support Contributions Log (Developer Only) */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">

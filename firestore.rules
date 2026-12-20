@@ -42,14 +42,17 @@ service cloud.firestore {
     function isDeveloper() {
       return isBootstrappedDevEmail() || (hasUserDoc() && get(userDocPath()).data.role == 'developer');
     }
+    function isApprovedDoc(d) {
+      return !('approvalStatus' in d) || d.approvalStatus == 'approved';
+    }
     function isAdminOrHead() {
-      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role == 'head_teacher');
+      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role == 'head_teacher' && isApprovedDoc(get(userDocPath()).data));
     }
     function isStaff() {
-      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher']);
+      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher'] && isApprovedDoc(get(userDocPath()).data));
     }
     function isSchoolMember() {
-      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent']);
+      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && isApprovedDoc(get(userDocPath()).data));
     }
     function isStr(val, maxLen) {
       return val is string && val.size() <= maxLen;
@@ -69,10 +72,14 @@ service cloud.firestore {
       allow get: if true;
     }
 
-    // User Profiles (PII isolated to owner or Developer)
+    // User Profiles (PII isolated to owner, approved Head Teacher, or Developer)
     function isValidUserProfile(d) {
       return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'assignedClass', 'staffId', 'isVerified', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'assignedClass', 'staffId',
+          'isVerified', 'requestedRole', 'approvalStatus', 'phone',
+          'requestNote', 'approvedBy', 'approvedAt', 'createdAt', 'updatedAt'
+        ])
         && isValidId(d.uid)
         && isNonEmptyStr(d.email, 200)
         && isNonEmptyStr(d.displayName, 120)
@@ -80,12 +87,18 @@ service cloud.firestore {
         && (!('assignedClass' in d) || isStr(d.assignedClass, 40))
         && (!('staffId' in d) || isStr(d.staffId, 128))
         && (!('isVerified' in d) || d.isVerified is bool)
+        && (!('requestedRole' in d) || d.requestedRole in ['', 'head_teacher', 'teacher', 'smc', 'pta', 'parent'])
+        && (!('approvalStatus' in d) || d.approvalStatus in ['pending', 'approved', 'rejected'])
+        && (!('phone' in d) || isStr(d.phone, 40))
+        && (!('requestNote' in d) || isStr(d.requestNote, 300))
+        && (!('approvedBy' in d) || isStr(d.approvedBy, 128))
+        && (!('approvedAt' in d) || d.approvedAt is timestamp)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
     }
     match /users/{uid} {
-      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isDeveloper());
-      allow list: if isDeveloper() && existing().uid is string;
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isAdminOrHead());
+      allow list: if isAdminOrHead() && existing().uid is string;
       allow create: if isValidId(uid) && isVerified()
         && request.auth.uid == uid
         && isValidUserProfile(incoming())
@@ -94,8 +107,8 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          (isBootstrappedDevEmail() && incoming().role == 'developer') ||
-          (!isBootstrappedDevEmail() && incoming().role in ['teacher', 'parent'])
+          (isBootstrappedDevEmail() && incoming().role == 'developer' && (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'approved')) ||
+          (!isBootstrappedDevEmail() && incoming().role == 'parent' && incoming().approvalStatus == 'pending')
         );
       allow update: if isValidId(uid) && isVerified()
         && isValidUserProfile(incoming())
@@ -103,8 +116,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isDeveloper() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'assignedClass', 'staffId', 'isVerified', 'updatedAt'])) ||
-          (request.auth.uid == uid && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'assignedClass', 'updatedAt']))
+          (isDeveloper() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'requestedRole', 'approvalStatus', 'assignedClass', 'staffId', 'isVerified', 'phone', 'requestNote', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
+          (isAdminOrHead() && !isDeveloper() && existing().role != 'developer' && incoming().role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approvalStatus', 'assignedClass', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
+          (request.auth.uid == uid && incoming().role == existing().role && (
+            (!isApprovedDoc(existing()) && incoming().approvalStatus == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'requestedRole', 'approvalStatus', 'phone', 'requestNote', 'updatedAt'])) ||
+            (isApprovedDoc(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'assignedClass', 'phone', 'updatedAt']))
+          ))
         );
       allow delete: if isValidId(uid) && isDeveloper();
     }

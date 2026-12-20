@@ -8,7 +8,6 @@ import {
 import {
   collection,
   doc,
-  getDoc,
   limit,
   onSnapshot,
   query,
@@ -28,7 +27,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
-import { SchoolProfile, UserProfile, UserRole } from '../types/portal';
+import { ApprovalStatus, SchoolProfile, UserProfile, UserRole } from '../types/portal';
 
 interface ToastMessage {
   id: string;
@@ -42,6 +41,8 @@ interface PortalContextValue {
   userProfile: UserProfile | null;
   actualRole: UserRole;
   effectiveRole: UserRole;
+  approvalStatus: ApprovalStatus;
+  isApproved: boolean;
   isDeveloper: boolean;
   isStaff: boolean;
   isAdminOrHead: boolean;
@@ -80,7 +81,13 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+    let unsubUserDoc: (() => void) | null = null;
+
+    const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      if (unsubUserDoc) {
+        unsubUserDoc();
+        unsubUserDoc = null;
+      }
       setUser(firebaseUser);
       if (!firebaseUser) {
         setUserProfile(null);
@@ -92,65 +99,90 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       const dev = isDeveloperEmail(firebaseUser.email) && firebaseUser.emailVerified;
       const userRef = doc(db, 'users', firebaseUser.uid);
 
-      try {
-        const snap = await getDoc(userRef);
-        if (snap.exists()) {
-          const data = snap.data() as UserProfile;
-          // Auto-upgrade bootstrapped developer emails if needed
-          if (dev && data.role !== 'developer') {
-            await setDoc(
-              userRef,
-              {
-                displayName: firebaseUser.displayName || data.displayName || 'Raj Rai',
-                role: 'developer',
-                isVerified: true,
-                updatedAt: serverTimestamp(),
-              },
-              { merge: true }
-            );
-            setUserProfile({ ...data, role: 'developer', isVerified: true });
+      // Real-time listener so pending users unlock into the portal the instant School/Developer approves
+      unsubUserDoc = onSnapshot(
+        userRef,
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data() as UserProfile;
+            if (dev && (data.role !== 'developer' || data.approvalStatus === 'pending' || data.approvalStatus === 'rejected')) {
+              void setDoc(
+                userRef,
+                {
+                  displayName: firebaseUser.displayName || data.displayName || 'Raj Rai',
+                  role: 'developer',
+                  approvalStatus: 'approved',
+                  isVerified: true,
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true }
+              );
+              setUserProfile({ ...data, role: 'developer', approvalStatus: 'approved', isVerified: true });
+            } else {
+              setUserProfile(data);
+            }
+            setAuthReady(true);
           } else {
-            setUserProfile(data);
+            const initialRole: UserRole = dev ? 'developer' : 'parent';
+            const initialStatus: ApprovalStatus = dev ? 'approved' : 'pending';
+            const newProfile: UserProfile = {
+              uid: firebaseUser.uid,
+              email: firebaseUser.email || '',
+              displayName: firebaseUser.displayName || (dev ? 'Raj Rai' : 'School Member'),
+              role: initialRole,
+              requestedRole: '',
+              approvalStatus: initialStatus,
+              assignedClass: '',
+              phone: '',
+              requestNote: '',
+              isVerified: firebaseUser.emailVerified,
+            };
+            void setDoc(userRef, {
+              ...newProfile,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }).catch((err) => {
+              console.error('Error creating user profile:', err);
+              setAuthReady(true);
+            });
+            setUserProfile(newProfile);
+            setAuthReady(true);
           }
-        } else {
-          const initialRole: UserRole = dev ? 'developer' : 'teacher';
-          const newProfile: UserProfile = {
-            uid: firebaseUser.uid,
-            email: firebaseUser.email || '',
-            displayName: firebaseUser.displayName || 'School Member',
-            role: initialRole,
-            assignedClass: '',
-            isVerified: firebaseUser.emailVerified,
-          };
-          await setDoc(userRef, {
-            ...newProfile,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          setUserProfile(newProfile);
+        },
+        (err) => {
+          console.error('Error syncing user profile:', err);
+          if (dev) {
+            setUserProfile({
+              uid: firebaseUser.uid,
+              email: firebaseUser.email || '',
+              displayName: firebaseUser.displayName || 'Raj Rai',
+              role: 'developer',
+              approvalStatus: 'approved',
+              isVerified: true,
+            });
+          }
+          setAuthReady(true);
         }
-      } catch (err) {
-        console.error('Error syncing user profile:', err);
-        if (dev) {
-          setUserProfile({
-            uid: firebaseUser.uid,
-            email: firebaseUser.email || '',
-            displayName: firebaseUser.displayName || 'Raj Rai',
-            role: 'developer',
-            isVerified: true,
-          });
-        }
-      } finally {
-        setAuthReady(true);
-      }
+      );
     });
 
-    return () => unsub();
+    return () => {
+      if (unsubUserDoc) unsubUserDoc();
+      unsubAuth();
+    };
   }, []);
 
-  // Subscribe to schoolProfile/main and customSubjects once user profile is ready
+  const isDeveloper = Boolean(
+    user && (userProfile?.role === 'developer' || (isDeveloperEmail(user.email) && user.emailVerified))
+  );
+  const approvalStatus: ApprovalStatus = isDeveloper
+    ? 'approved'
+    : userProfile?.approvalStatus ?? 'approved';
+  const isApproved = isDeveloper || approvalStatus === 'approved';
+
+  // Subscribe to schoolProfile/main and customSubjects only once user is approved
   const uid = user?.uid;
-  const profileReady = Boolean(userProfile);
+  const profileReady = Boolean(userProfile) && isApproved;
   useEffect(() => {
     if (!authReady || !uid || !profileReady) return;
 
@@ -210,13 +242,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     notify('Signed out safely.', 'info');
   }, [notify]);
 
-  const isDeveloper = Boolean(
-    user && (userProfile?.role === 'developer' || (isDeveloperEmail(user.email) && user.emailVerified))
-  );
   const actualRole: UserRole = isDeveloper ? 'developer' : userProfile?.role ?? 'parent';
   const effectiveRole: UserRole = isDeveloper && viewAsRole ? viewAsRole : actualRole;
-  const isStaff = effectiveRole === 'developer' || effectiveRole === 'head_teacher' || effectiveRole === 'teacher';
-  const isAdminOrHead = effectiveRole === 'developer' || effectiveRole === 'head_teacher';
+  const isStaff = isApproved && (effectiveRole === 'developer' || effectiveRole === 'head_teacher' || effectiveRole === 'teacher');
+  const isAdminOrHead = isApproved && (effectiveRole === 'developer' || effectiveRole === 'head_teacher');
 
   const allSubjects = Array.from(new Set([...DEFAULT_SUBJECTS, ...customSubjects]));
 
@@ -228,6 +257,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         userProfile,
         actualRole,
         effectiveRole,
+        approvalStatus,
+        isApproved,
         isDeveloper,
         isStaff,
         isAdminOrHead,

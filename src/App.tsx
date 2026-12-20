@@ -51,6 +51,8 @@ import { SipModule } from './modules/SipModule';
 import { StaffDirectoryModule } from './modules/StaffDirectoryModule';
 import { StudentDemographicsModule } from './modules/StudentDemographicsModule';
 import { SupportDeveloperModule } from './modules/SupportDeveloperModule';
+import { MemberApprovalsPanel } from './components/MemberApprovalsPanel';
+import { RoleApprovalGate } from './components/RoleApprovalGate';
 import { ModuleId } from './types/portal';
 
 interface NavItem {
@@ -59,6 +61,7 @@ interface NavItem {
   shortNum?: string;
   icon: typeof LayoutDashboard;
   devOnly?: boolean;
+  headOrDevOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -81,6 +84,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'custom_records', label: 'Custom Record Builder', shortNum: '16', icon: Table2 },
   { id: 'minutes', label: 'Meeting Minute Books', shortNum: '17', icon: FileSignature },
   { id: 'support_dev', label: 'Support Developer', shortNum: '18', icon: HeartHandshake },
+  { id: 'approvals', label: 'Member Approvals', icon: UserCheck, headOrDevOnly: true },
   { id: 'developer', label: 'Developer Control', icon: ShieldCheck, devOnly: true },
 ];
 
@@ -90,6 +94,8 @@ function PortalShell() {
     authReady,
     userProfile,
     effectiveRole,
+    isApproved,
+    isAdminOrHead,
     isDeveloper,
     viewAsRole,
     setViewAsRole,
@@ -119,7 +125,13 @@ function PortalShell() {
     return <LoginView />;
   }
 
-  const visibleNav = NAV_ITEMS.filter((item) => !item.devOnly || isDeveloper);
+  if (!isDeveloper && !isApproved) {
+    return <RoleApprovalGate />;
+  }
+
+  const visibleNav = NAV_ITEMS.filter(
+    (item) => (!item.devOnly || isDeveloper) && (!item.headOrDevOnly || isAdminOrHead)
+  );
   const currentNav = visibleNav.find((n) => n.id === activeMod) || visibleNav[0];
 
   const renderModule = () => {
@@ -160,6 +172,8 @@ function PortalShell() {
         return <MeetingMinutesModule />;
       case 'support_dev':
         return <SupportDeveloperModule />;
+      case 'approvals':
+        return <MemberApprovalsPanel standalone />;
       case 'developer':
         return <DeveloperControlPanel />;
       default:

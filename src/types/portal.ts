@@ -6,11 +6,19 @@ export type UserRole =
   | 'pta'
   | 'parent';
 
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
   role: UserRole;
+  requestedRole?: UserRole | '';
+  approvalStatus?: ApprovalStatus;
+  phone?: string;
+  requestNote?: string;
+  approvedBy?: string;
+  approvedAt?: unknown;
   assignedClass?: string;
   staffId?: string;
   isVerified?: boolean;
@@ -367,6 +375,7 @@ export type ModuleId =
   | 'custom_records'
   | 'minutes'
   | 'support_dev'
+  | 'approvals'
   | 'developer';
 
 // Module 10 - Private Online Leave Management with E-Signatures
