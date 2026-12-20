@@ -157,12 +157,15 @@ export function ParentNotificationsModule() {
     const map = new Map<string, EmailOption>();
     for (const u of portalUsers) {
       const em = (u.email || '').trim().toLowerCase();
+      const normRole = String(u.role || '').trim().toLowerCase();
       if (!em || !em.includes('@')) continue;
-      if (u.role === 'developer' || isDeveloperEmail(em)) continue;
+      if (normRole.includes('developer') || isDeveloperEmail(em)) continue;
+      const groupLabel = ROLE_LABELS[u.role]?.en || u.role;
+      if (String(groupLabel).toLowerCase().includes('developer')) continue;
       map.set(em, {
         email: em,
         label: u.displayName || em,
-        group: ROLE_LABELS[u.role]?.en || u.role,
+        group: groupLabel,
       });
     }
     for (const s of staffList) {
@@ -183,7 +186,14 @@ export function ParentNotificationsModule() {
   }, [portalUsers, staffList, manualEmails]);
 
   const groupKeys = useMemo(
-    () => Array.from(new Set(emailOptions.map((o) => o.group))),
+    () =>
+      Array.from(
+        new Set(
+          emailOptions
+            .map((o) => o.group)
+            .filter((g) => !String(g).toLowerCase().includes('developer'))
+        )
+      ),
     [emailOptions]
   );
 
@@ -212,7 +222,7 @@ export function ParentNotificationsModule() {
     const parts = customEmailInput
       .split(/[,;\s]+/)
       .map((s) => s.trim().toLowerCase())
-      .filter((s) => s.includes('@') && s.includes('.'));
+      .filter((s) => s.includes('@') && s.includes('.') && !isDeveloperEmail(s));
     if (parts.length === 0) {
       notify('मान्य इमेल ठेगाना टाइप गर्नुहोस्।', 'error');
       return;
