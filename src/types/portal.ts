@@ -722,6 +722,10 @@ export interface ParentNotice {
   message: string;
   recipientPhone?: string;
   recipientEmail?: string;
+  recipientEmails?: string[];
+  attachmentDataUrl?: string;
+  attachmentName?: string;
+  attachmentType?: string;
   dateBs: string;
   sentByName: string;
   createdBy: string;
