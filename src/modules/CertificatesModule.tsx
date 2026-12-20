@@ -207,19 +207,64 @@ function SchoolOfficialStamp({
   );
 }
 
+/** Official Head Teacher Designation Seal SVG (प्रधानाध्यापक छाप) */
+function HeadTeacherSeal({
+  headName,
+  schoolName,
+  inkColor = '#1d4ed8',
+  width = 160,
+}: {
+  headName: string;
+  schoolName: string;
+  inkColor?: string;
+  width?: number;
+}) {
+  const height = Math.round(width * 0.48);
+  const shortHead = (headName || 'Head Teacher').slice(0, 26);
+  const shortSchool = (schoolName || 'School').slice(0, 32);
+
+  return (
+    <svg
+      viewBox="0 0 220 105"
+      width={width}
+      height={height}
+      className="select-none pointer-events-none opacity-85"
+      aria-label="Head Teacher Official Seal"
+    >
+      <rect x="4" y="4" width="212" height="97" rx="8" fill="none" stroke={inkColor} strokeWidth="3.5" />
+      <rect x="9" y="9" width="202" height="87" rx="5" fill="none" stroke={inkColor} strokeWidth="1.2" strokeDasharray="4 2" />
+      <text x="110" y="34" textAnchor="middle" fill={inkColor} fontSize="14.5" fontWeight="800" className="font-devanagari">
+        प्रधानाध्यापक
+      </text>
+      <line x1="28" y1="42" x2="192" y2="42" stroke={inkColor} strokeWidth="1.3" />
+      <text x="110" y="61" textAnchor="middle" fill={inkColor} fontSize="13" fontWeight="700" className="font-devanagari">
+        {shortHead}
+      </text>
+      <text x="110" y="79" textAnchor="middle" fill={inkColor} fontSize="9.5" fontWeight="600" className="font-devanagari">
+        {shortSchool}
+      </text>
+      <text x="110" y="92" textAnchor="middle" fill={inkColor} fontSize="7.5" fontWeight="700" fontFamily="monospace">
+        HEAD TEACHER
+      </text>
+    </svg>
+  );
+}
+
 interface EmblemPos {
   xPct: number; // % of preview card width
   yPct: number; // % of preview card height
 }
 
 export function CertificatesModule() {
-  const { user, isStaff, schoolProfile, notify } = usePortal();
+  const { user, userProfile, isStaff, schoolProfile, notify } = usePortal();
 
   const [issuedList, setIssuedList] = useState<IssuedCertificate[]>([]);
   const [certType, setCertType] = useState<CertificateType>('character');
   const [language, setLanguage] = useState<'np' | 'en'>('np');
   const [customSchoolName, setCustomSchoolName] = useState('');
   const [customSchoolAddress, setCustomSchoolAddress] = useState('');
+  const [preparedByName, setPreparedByName] = useState(userProfile?.displayName || '');
+  const [headTeacherName, setHeadTeacherName] = useState(schoolProfile.headTeacherName || '');
   const [studentName, setStudentName] = useState('');
   const [guardianName, setGuardianName] = useState('');
   const [grade, setGrade] = useState(GRADE_LEVELS[0]);
@@ -230,17 +275,31 @@ export function CertificatesModule() {
   const [issueDateBs, setIssueDateBs] = useState(`${schoolProfile.currentYearBs || '2083'}-01-01`);
   const [saving, setSaving] = useState(false);
 
-  // Draggable Logo (Shatkona + Book) & Official Stamp controls
+  // Draggable Logo (Shatkona + Book), Round Official Stamp & Head Teacher Seal controls
   const [showLogo, setShowLogo] = useState(true);
   const [showStamp, setShowStamp] = useState(true);
+  const [showHeadSeal, setShowHeadSeal] = useState(true);
   const [stampInk, setStampInk] = useState<'#1d4ed8' | '#9f1239'>('#1d4ed8');
   const [emblemSize, setEmblemSize] = useState(112);
-  // Default: Logo on the side (left header), Stamp in the bottom center!
+  // Default: Logo on the side (left header), Stamp in bottom center, Head Teacher Seal bottom right!
   const [logoPos, setLogoPos] = useState<EmblemPos>({ xPct: 12, yPct: 18 });
   const [stampPos, setStampPos] = useState<EmblemPos>({ xPct: 50, yPct: 79 });
+  const [headSealPos, setHeadSealPos] = useState<EmblemPos>({ xPct: 83, yPct: 78 });
 
   const sheetRef = useRef<HTMLElement | null>(null);
-  const draggingRef = useRef<'logo' | 'stamp' | null>(null);
+  const draggingRef = useRef<'logo' | 'stamp' | 'headSeal' | null>(null);
+
+  useEffect(() => {
+    if (!preparedByName && userProfile?.displayName) {
+      setPreparedByName(userProfile.displayName);
+    }
+  }, [userProfile?.displayName, preparedByName]);
+
+  useEffect(() => {
+    if (!headTeacherName && schoolProfile.headTeacherName) {
+      setHeadTeacherName(schoolProfile.headTeacherName);
+    }
+  }, [schoolProfile.headTeacherName, headTeacherName]);
 
   useEffect(() => {
     if (!isStaff) return;
@@ -265,7 +324,8 @@ export function CertificatesModule() {
     const xPct = Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100));
     const yPct = Math.max(10, Math.min(90, ((e.clientY - rect.top) / rect.height) * 100));
     if (active === 'logo') setLogoPos({ xPct, yPct });
-    else setStampPos({ xPct, yPct });
+    else if (active === 'stamp') setStampPos({ xPct, yPct });
+    else setHeadSealPos({ xPct, yPct });
   };
 
   const handlePointerUp = () => {
@@ -461,6 +521,32 @@ export function CertificatesModule() {
             className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-devanagari"
           />
 
+          {/* Auto-Filled Prepared By & Head Teacher Inputs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1 font-devanagari">
+                तयार गर्ने (Prepared By)
+              </label>
+              <input
+                value={preparedByName}
+                onChange={(e) => setPreparedByName(e.target.value)}
+                placeholder="तयार गर्नेको नाम"
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg font-devanagari"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1 font-devanagari">
+                प्रधानाध्यापक (Head Teacher)
+              </label>
+              <input
+                value={headTeacherName}
+                onChange={(e) => setHeadTeacherName(e.target.value)}
+                placeholder="प्रधानाध्यापकको नाम"
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg font-devanagari"
+              />
+            </div>
+          </div>
+
           {/* Logo & Stamp Position Controls */}
           <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 space-y-2.5">
             <div className="flex items-center justify-between">
@@ -472,6 +558,7 @@ export function CertificatesModule() {
                 onClick={() => {
                   setLogoPos({ xPct: 12, yPct: 18 });
                   setStampPos({ xPct: 50, yPct: 79 });
+                  setHeadSealPos({ xPct: 83, yPct: 78 });
                 }}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f2744] hover:underline cursor-pointer"
               >
@@ -487,6 +574,10 @@ export function CertificatesModule() {
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox" checked={showStamp} onChange={(e) => setShowStamp(e.target.checked)} />
                 विद्यालयको छाप
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={showHeadSeal} onChange={(e) => setShowHeadSeal(e.target.checked)} />
+                प्रधानाध्यापक छाप
               </label>
             </div>
 
@@ -578,13 +669,18 @@ export function CertificatesModule() {
 
           <div className="pt-20 flex items-end justify-between text-xs text-slate-700 font-devanagari relative z-10">
             <div className="text-center">
+              <p className="font-bold text-slate-900 mb-0.5 min-h-[16px]">
+                {preparedByName || ''}
+              </p>
               <div className="border-t border-slate-500 pt-1 px-5">तयार गर्ने (Prepared By)</div>
             </div>
             <div className="text-center">
               <div className="border-t border-slate-500 pt-1 px-5">विद्यालय छाप (Seal)</div>
             </div>
             <div className="text-center">
-              <p className="font-bold text-slate-900 mb-0.5">{schoolProfile.headTeacherName}</p>
+              <p className="font-bold text-slate-900 mb-0.5 min-h-[16px]">
+                {headTeacherName || schoolProfile.headTeacherName}
+              </p>
               <div className="border-t border-slate-500 pt-1 px-5">प्रधानाध्यापक (Head Teacher)</div>
             </div>
           </div>
@@ -635,6 +731,31 @@ export function CertificatesModule() {
                 iemis={schoolProfile.iemisCode}
                 inkColor={stampInk}
                 size={emblemSize}
+              />
+            </div>
+          )}
+
+          {/* Draggable Emblem 3: Official Head Teacher Designation Seal */}
+          {showHeadSeal && (
+            <div
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                draggingRef.current = 'headSeal';
+              }}
+              style={{
+                left: `${headSealPos.xPct}%`,
+                top: `${headSealPos.yPct}%`,
+                transform: 'translate(-50%, -50%) rotate(-3deg)',
+                touchAction: 'none',
+              }}
+              title="Drag to move Head Teacher Seal"
+              className="absolute z-20 cursor-grab active:cursor-grabbing hover:ring-2 hover:ring-dashed hover:ring-blue-500/50 rounded-lg print:hover:ring-0"
+            >
+              <HeadTeacherSeal
+                headName={headTeacherName || schoolProfile.headTeacherName}
+                schoolName={displaySchoolName}
+                inkColor={stampInk}
+                width={Math.round(emblemSize * 1.4)}
               />
             </div>
           )}
