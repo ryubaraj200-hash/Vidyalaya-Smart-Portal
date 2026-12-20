@@ -2,6 +2,7 @@ import { BookOpen, Building2, FileText, QrCode, ShieldCheck, Users } from 'lucid
 import { GENERATED_IMAGES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { CopyrightFooter } from './CopyrightFooter';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export function LoginView() {
   const { signInGoogle, schoolProfile } = usePortal();
@@ -51,9 +52,11 @@ export function LoginView() {
         {/* Right authentication surface */}
         <div className="lg:col-span-5 flex flex-col justify-center px-6 py-12 lg:px-14 bg-white">
           <div className="max-w-sm w-full mx-auto">
-            <div className="w-12 h-12 rounded-xl bg-[#0f2744] text-white flex items-center justify-center mb-6 font-display font-bold text-xl">
-              V
-            </div>
+            <img
+              src="/pwa-192x192.png"
+              alt="Vidyalaya Smart Portal app icon"
+              className="w-14 h-14 rounded-xl mb-6 border border-slate-200 shadow-sm object-cover"
+            />
 
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">
               Sign in to the portal
@@ -86,6 +89,10 @@ export function LoginView() {
               </svg>
               <span>Continue with Google</span>
             </button>
+
+            <div className="mt-4 flex justify-center">
+              <PWAInstallButton />
+            </div>
 
             <div className="mt-8 pt-6 border-t border-slate-200 space-y-2 text-xs text-slate-600">
               <p className="font-semibold text-slate-800">Supported Portal Roles</p>

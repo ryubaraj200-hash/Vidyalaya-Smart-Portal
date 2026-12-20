@@ -27,6 +27,8 @@ import {
 import { CopyrightFooter } from './components/CopyrightFooter';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { ROLE_LABELS } from './constants/school';
 import { PortalProvider, usePortal } from './context/PortalContext';
 import { AcademicCalendarModule } from './modules/AcademicCalendarModule';
@@ -281,6 +283,7 @@ function PortalShell() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <PWAInstallButton />
             {isDeveloper && viewAsRole && (
               <button
                 onClick={() => setViewAsRole(null)}
@@ -321,6 +324,7 @@ function PortalShell() {
           </div>
         ))}
       </div>
+      <OfflineIndicator />
     </div>
   );
 }
