@@ -101,7 +101,7 @@ export function LoginView() {
                 Developer / Super Admin · Head Teacher · Subject Teacher · SMC Member · PTA Member · Parent / Guardian
               </p>
               <p className="text-slate-500 pt-1">
-                Authorized Developer Emails: ryubaraj200@gmail.com / raiyubarj928@gmail.com / raiyubaraj928@gmail.com
+                Authorized Developer Emails: ryubaraj200@gmail.com / raiyubaraj928@gmail.com
               </p>
             </div>
           </div>
