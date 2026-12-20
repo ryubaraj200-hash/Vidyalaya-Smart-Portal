@@ -22,7 +22,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { GRADE_LEVELS, ROLE_LABELS } from '../constants/school';
+import { GRADE_LEVELS, isDeveloperEmail, ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
 import { compressImageFile, limit } from '../lib/utils';
@@ -158,6 +158,7 @@ export function ParentNotificationsModule() {
     for (const u of portalUsers) {
       const em = (u.email || '').trim().toLowerCase();
       if (!em || !em.includes('@')) continue;
+      if (u.role === 'developer' || isDeveloperEmail(em)) continue;
       map.set(em, {
         email: em,
         label: u.displayName || em,
@@ -166,7 +167,7 @@ export function ParentNotificationsModule() {
     }
     for (const s of staffList) {
       const em = (s.email || '').trim().toLowerCase();
-      if (!em || !em.includes('@') || map.has(em)) continue;
+      if (!em || !em.includes('@') || map.has(em) || isDeveloperEmail(em)) continue;
       map.set(em, {
         email: em,
         label: s.fullName || em,
@@ -174,7 +175,7 @@ export function ParentNotificationsModule() {
       });
     }
     for (const em of manualEmails) {
-      if (!map.has(em)) {
+      if (!map.has(em) && !isDeveloperEmail(em)) {
         map.set(em, { email: em, label: em, group: 'Custom' });
       }
     }
