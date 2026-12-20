@@ -16,6 +16,7 @@ export default defineConfig(() => {
           'favicon.ico',
           'favicon-32x32.png',
           'favicon-48x48.png',
+          'favicon-96x96.png',
           'icon.svg',
           'icon-maskable.svg',
           'apple-touch-icon.png',
@@ -32,6 +33,18 @@ export default defineConfig(() => {
           start_url: '/',
           scope: '/',
           icons: [
+            {
+              src: '/favicon-48x48.png',
+              sizes: '48x48',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/favicon-96x96.png',
+              sizes: '96x96',
+              type: 'image/png',
+              purpose: 'any',
+            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
