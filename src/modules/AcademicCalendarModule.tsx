@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
+  CalendarRange,
   Edit3,
   Plus,
   Printer,
@@ -20,6 +21,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   CALENDAR_ILLUSTRATIONS,
@@ -55,6 +57,30 @@ const NEPALI_MONTH_SHORT = [
 const DAYS_1_TO_32 = Array.from({ length: 32 }, (_, i) => i + 1);
 const DEFAULT_MONTH_LENGTHS = [31, 31, 32, 31, 31, 30, 30, 29, 30, 29, 30, 30];
 const DEFAULT_START_WEEKDAYS = [1, 4, 0, 4, 0, 3, 5, 0, 1, 3, 4, 6];
+const WEEKDAY_LABELS_NP = [
+  'आइतबार (Sun)',
+  'सोमबार (Mon)',
+  'मंगलबार (Tue)',
+  'बुधबार (Wed)',
+  'बिहिबार (Thu)',
+  'शुक्रबार (Fri)',
+  'शनिबार (Sat)',
+];
+
+const RANGE_PRESETS: Array<{
+  label: string;
+  title: string;
+  eventType: CalendarEventType;
+  color: CalendarEventItem['color'];
+  illustrationKey: string;
+}> = [
+  { label: 'दशैं बिदा', title: 'दशैं बिदा', eventType: 'holiday', color: 'red', illustrationKey: 'dashain' },
+  { label: 'तिहार बिदा', title: 'तिहार बिदा', eventType: 'holiday', color: 'amber', illustrationKey: 'tihar' },
+  { label: 'वर्षे बिदा', title: 'वर्षे बिदा', eventType: 'holiday', color: 'red', illustrationKey: 'barkhe' },
+  { label: 'प्रथम परीक्षा', title: 'प्रथम त्रैमासिक परीक्षा', eventType: 'exam', color: 'navy', illustrationKey: 'exam' },
+  { label: 'दोस्रो परीक्षा', title: 'दोस्रो त्रैमासिक परीक्षा', eventType: 'exam', color: 'navy', illustrationKey: 'exam' },
+  { label: 'वार्षिक परीक्षा', title: 'वार्षिक परीक्षा', eventType: 'exam', color: 'navy', illustrationKey: 'exam' },
+];
 
 const EVENT_TYPE_OPTIONS: Array<{ value: CalendarEventType; label: string }> = [
   { value: 'holiday', label: 'Holiday (बिदा)' },
@@ -112,10 +138,44 @@ export function AcademicCalendarModule() {
   const [barshikotsavDays, setBarshikotsavDays] = useState<BarshikotsavDay[]>([]);
   const [includeExtrasOnPrint, setIncludeExtrasOnPrint] = useState(false);
 
-  // Per-month total days setup modal (29–32)
+  // Per-month total days setup modal (29–32) + starting weekday
   const [editingMonthCfgIdx, setEditingMonthCfgIdx] = useState<number | null>(null);
   const [cfgTotalDays, setCfgTotalDays] = useState<number>(30);
+  const [cfgStartWeekday, setCfgStartWeekday] = useState<number>(0);
   const [savingCfg, setSavingCfg] = useState(false);
+
+  // All-12-Months quick days & Baisakh-1 weekday setup modal
+  const [allMonthsModalOpen, setAllMonthsModalOpen] = useState(false);
+  const [draftMonthLengths, setDraftMonthLengths] = useState<number[]>(DEFAULT_MONTH_LENGTHS);
+  const [draftBaisakhWeekday, setDraftBaisakhWeekday] = useState<number>(DEFAULT_START_WEEKDAYS[0]);
+  const [savingAllMonths, setSavingAllMonths] = useState(false);
+
+  // Quick Range / Short Holiday / Sunday Builder Modal
+  const [rangeModalOpen, setRangeModalOpen] = useState(false);
+  const [rangeTab, setRangeTab] = useState<'range' | 'short' | 'sunday'>('range');
+  const [rngTitle, setRngTitle] = useState('दशैं बिदा');
+  const [rngType, setRngType] = useState<CalendarEventType>('holiday');
+  const [rngColor, setRngColor] = useState<CalendarEventItem['color']>('red');
+  const [rngIllustration, setRngIllustration] = useState('dashain');
+  const [rngStartMonth, setRngStartMonth] = useState(5);
+  const [rngStartDay, setRngStartDay] = useState(20);
+  const [rngEndMonth, setRngEndMonth] = useState(6);
+  const [rngEndDay, setRngEndDay] = useState(5);
+  const [rngAutoSatRed, setRngAutoSatRed] = useState(true);
+  // Short 1/2-day holiday fields
+  const [shortTitle, setShortTitle] = useState('');
+  const [shortMonth, setShortMonth] = useState(0);
+  const [shortDay1, setShortDay1] = useState(1);
+  const [shortTwoDays, setShortTwoDays] = useState(false);
+  const [shortHalfDay, setShortHalfDay] = useState(false);
+  const [shortType, setShortType] = useState<CalendarEventType>('holiday');
+  const [shortColor, setShortColor] = useState<CalendarEventItem['color']>('red');
+  const [shortIllustration, setShortIllustration] = useState('');
+  // Sunday holiday batch fields
+  const [sunScope, setSunScope] = useState<'year' | number>('year');
+  const [sunTitle, setSunTitle] = useState('आइतबार बिदा');
+  const [sunColor, setSunColor] = useState<CalendarEventItem['color']>('red');
+  const [savingBatch, setSavingBatch] = useState(false);
 
   // Event modal state
   const [eventModalOpen, setEventModalOpen] = useState(false);
@@ -172,7 +232,7 @@ export function AcademicCalendarModule() {
     const qEvents = query(
       collection(db, 'calendarEvents'),
       where('visibility', '==', 'school'),
-      limit(300)
+      limit(500)
     );
     const unsub2 = onSnapshot(
       qEvents,
@@ -227,21 +287,54 @@ export function AcademicCalendarModule() {
     return map;
   }, [yearEvents]);
 
-  const getMonthMeta = (mIdx: number) => {
-    const docId = `${safeYearKey}_${mIdx}`;
-    const cfg = monthConfigs[docId];
-    return {
-      docId,
-      cfg,
-      totalDays: cfg?.totalDays ?? DEFAULT_MONTH_LENGTHS[mIdx] ?? 30,
-      startWeekday: cfg?.startWeekday ?? DEFAULT_START_WEEKDAYS[mIdx] ?? 0,
+  const monthMetaList = useMemo(() => {
+    const list: Array<{
+      docId: string;
+      cfg?: CalendarMonthConfig;
+      totalDays: number;
+      startWeekday: number;
+    }> = [];
+    for (let mIdx = 0; mIdx < 12; mIdx++) {
+      const docId = `${safeYearKey}_${mIdx}`;
+      const cfg = monthConfigs[docId];
+      const totalDays = cfg?.totalDays ?? DEFAULT_MONTH_LENGTHS[mIdx] ?? 30;
+      let startWeekday: number;
+      if (mIdx === 0) {
+        startWeekday = cfg?.startWeekday ?? DEFAULT_START_WEEKDAYS[0];
+      } else {
+        const prev = list[mIdx - 1];
+        // Auto-chain from previous month so changing Baisakh 1 weekday or any month's days keeps Saturdays exact
+        startWeekday = (prev.startWeekday + prev.totalDays) % 7;
+      }
+      list.push({ docId, cfg, totalDays, startWeekday });
+    }
+    return list;
+  }, [monthConfigs, safeYearKey]);
+
+  const getMonthMeta = (mIdx: number) =>
+    monthMetaList[mIdx] || {
+      docId: `${safeYearKey}_${mIdx}`,
+      cfg: undefined,
+      totalDays: DEFAULT_MONTH_LENGTHS[mIdx] ?? 30,
+      startWeekday: DEFAULT_START_WEEKDAYS[mIdx] ?? 0,
     };
+
+  const getWeekdayForDate = (mIdx: number, day: number): number => {
+    const { startWeekday } = getMonthMeta(mIdx);
+    return (startWeekday + (day - 1)) % 7;
   };
 
   const openMonthDaysEditor = (mIdx: number) => {
     const meta = getMonthMeta(mIdx);
     setEditingMonthCfgIdx(mIdx);
     setCfgTotalDays(meta.totalDays);
+    setCfgStartWeekday(meta.startWeekday);
+  };
+
+  const openAllMonthsEditor = () => {
+    setDraftMonthLengths(BS_MONTHS.map((_, i) => getMonthMeta(i).totalDays));
+    setDraftBaisakhWeekday(getMonthMeta(0).startWeekday);
+    setAllMonthsModalOpen(true);
   };
 
   const handleSaveMonthDays = async (e: React.FormEvent) => {
@@ -249,15 +342,16 @@ export function AcademicCalendarModule() {
     if (!isStaff || !user || editingMonthCfgIdx === null) return;
     setSavingCfg(true);
     const mIdx = editingMonthCfgIdx;
-    const { docId, cfg, startWeekday } = getMonthMeta(mIdx);
+    const { docId, cfg } = getMonthMeta(mIdx);
     try {
       const ref = doc(db, 'calendarMonths', docId);
       const totalDaysInt = Math.min(32, Math.max(29, Math.round(cfgTotalDays)));
+      const startWdInt = Math.min(6, Math.max(0, Math.round(cfgStartWeekday)));
       if (cfg) {
         await updateDoc(ref, {
           monthName: BS_MONTHS[mIdx],
           yearBs: activeYearBs,
-          startWeekday,
+          startWeekday: startWdInt,
           totalDays: totalDaysInt,
           updatedBy: user.uid,
           updatedAt: serverTimestamp(),
@@ -267,7 +361,7 @@ export function AcademicCalendarModule() {
           monthIndex: mIdx,
           monthName: BS_MONTHS[mIdx],
           yearBs: activeYearBs,
-          startWeekday,
+          startWeekday: startWdInt,
           totalDays: totalDaysInt,
           visibility: 'school',
           updatedBy: user.uid,
@@ -275,12 +369,253 @@ export function AcademicCalendarModule() {
           updatedAt: serverTimestamp(),
         });
       }
-      notify(`${NEPALI_MONTH_SHORT[mIdx]} set to ${totalDaysInt} days.`);
+      notify(`${NEPALI_MONTH_SHORT[mIdx]} सेट गरियो (${totalDaysInt} दिन)।`);
       setEditingMonthCfgIdx(null);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `calendarMonths/${docId}`);
     } finally {
       setSavingCfg(false);
+    }
+  };
+
+  const handleSaveAllMonths = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isStaff || !user) return;
+    setSavingAllMonths(true);
+    try {
+      const batch = writeBatch(db);
+      let runningWd = draftBaisakhWeekday;
+      for (let mIdx = 0; mIdx < 12; mIdx++) {
+        const docId = `${safeYearKey}_${mIdx}`;
+        const existing = monthConfigs[docId];
+        const totalDaysInt = Math.min(32, Math.max(29, Math.round(draftMonthLengths[mIdx] || 30)));
+        const ref = doc(db, 'calendarMonths', docId);
+        if (existing) {
+          batch.update(ref, {
+            monthName: BS_MONTHS[mIdx],
+            yearBs: activeYearBs,
+            startWeekday: runningWd,
+            totalDays: totalDaysInt,
+            updatedBy: user.uid,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(ref, {
+            monthIndex: mIdx,
+            monthName: BS_MONTHS[mIdx],
+            yearBs: activeYearBs,
+            startWeekday: runningWd,
+            totalDays: totalDaysInt,
+            visibility: 'school',
+            updatedBy: user.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        runningWd = (runningWd + totalDaysInt) % 7;
+      }
+      await batch.commit();
+      notify('१२ वटै महिनाको दिन र बार सफलतापूर्वक सेभ गरियो।');
+      setAllMonthsModalOpen(false);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'calendarMonths');
+    } finally {
+      setSavingAllMonths(false);
+    }
+  };
+
+  // Enumerate all dates in a (startMonth, startDay) .. (endMonth, endDay) range
+  const getRangeDates = (sM: number, sD: number, eM: number, eD: number) => {
+    const out: Array<{ monthIndex: number; day: number; weekday: number }> = [];
+    if (sM > eM || (sM === eM && sD > eD)) return out;
+    for (let m = sM; m <= eM; m++) {
+      const { totalDays } = getMonthMeta(m);
+      const fromD = m === sM ? Math.max(1, sD) : 1;
+      const toD = m === eM ? Math.min(totalDays, eD) : totalDays;
+      for (let d = fromD; d <= toD; d++) {
+        out.push({ monthIndex: m, day: d, weekday: getWeekdayForDate(m, d) });
+      }
+    }
+    return out;
+  };
+
+  const rangePreviewDates = useMemo(
+    () => getRangeDates(rngStartMonth, rngStartDay, rngEndMonth, rngEndDay),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rngStartMonth, rngStartDay, rngEndMonth, rngEndDay, monthMetaList]
+  );
+  const rangePreviewSatCount = rangePreviewDates.filter((d) => d.weekday === 6).length;
+
+  const commitCalendarEventsBatch = async (
+    payloads: Array<{
+      monthIndex: number;
+      day: number;
+      title: string;
+      eventType: CalendarEventType;
+      color: CalendarEventItem['color'];
+      illustrationKey: string;
+      notes: string;
+    }>
+  ) => {
+    if (!user || payloads.length === 0) return;
+    const CHUNK = 200;
+    for (let i = 0; i < payloads.length; i += CHUNK) {
+      const slice = payloads.slice(i, i + CHUNK);
+      const batch = writeBatch(db);
+      for (const p of slice) {
+        const id = generateDocId('calev');
+        batch.set(doc(db, 'calendarEvents', id), {
+          monthIndex: p.monthIndex,
+          day: p.day,
+          yearBs: activeYearBs,
+          title: p.title.trim().slice(0, 180),
+          eventType: p.eventType,
+          meetingSubtype: '',
+          illustrationKey: p.illustrationKey || '',
+          customImageUrl: '',
+          color: p.color,
+          notes: p.notes.trim().slice(0, 2000),
+          sourceActivityId: '',
+          createdBy: user.uid,
+          visibility: 'school',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  };
+
+  const handleSaveRangeEvents = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isStaff || !user || !rngTitle.trim()) return;
+    if (rangePreviewDates.length === 0) {
+      notify('सुरु मिति अन्त्य मितिभन्दा पहिले हुनुपर्छ।', 'error');
+      return;
+    }
+    setSavingBatch(true);
+    try {
+      const matched = rngIllustration || matchIllustrationByKeyword(rngTitle);
+      const payloads = rangePreviewDates.map((dt) => {
+        const isSat = dt.weekday === 6;
+        if (isSat && rngAutoSatRed) {
+          return {
+            monthIndex: dt.monthIndex,
+            day: dt.day,
+            title: `${rngTitle.trim()} (शनिबार)`,
+            eventType: 'holiday' as CalendarEventType,
+            color: 'red' as CalendarEventItem['color'],
+            illustrationKey: matched || 'holiday',
+            notes: 'लामो बिदा/परीक्षाको बीचमा शनिबार परेकाले स्वतः रातो चिन्ह।',
+          };
+        }
+        return {
+          monthIndex: dt.monthIndex,
+          day: dt.day,
+          title: rngTitle.trim(),
+          eventType: rngType,
+          color: rngColor,
+          illustrationKey: matched,
+          notes: `${NEPALI_MONTH_SHORT[rngStartMonth]} ${rngStartDay} – ${NEPALI_MONTH_SHORT[rngEndMonth]} ${rngEndDay}`,
+        };
+      });
+      await commitCalendarEventsBatch(payloads);
+      notify(
+        `${payloads.length} दिन थपियो${
+          rngAutoSatRed && rangePreviewSatCount > 0
+            ? ` (${rangePreviewSatCount} शनिबार स्वतः रातो गरियो)`
+            : ''
+        }।`
+      );
+      setRangeModalOpen(false);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'calendarEvents');
+    } finally {
+      setSavingBatch(false);
+    }
+  };
+
+  const handleSaveShortHoliday = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isStaff || !user || !shortTitle.trim()) return;
+    setSavingBatch(true);
+    try {
+      const baseTitle = shortHalfDay ? `${shortTitle.trim()} (१/२ दिन)` : shortTitle.trim();
+      const matched = shortIllustration || matchIllustrationByKeyword(shortTitle);
+      const { totalDays } = getMonthMeta(shortMonth);
+      const d1 = Math.min(totalDays, Math.max(1, Math.round(shortDay1)));
+      const targets = [d1];
+      if (shortTwoDays && d1 + 1 <= totalDays) targets.push(d1 + 1);
+
+      const payloads = targets.map((day) => {
+        const isSat = getWeekdayForDate(shortMonth, day) === 6;
+        return {
+          monthIndex: shortMonth,
+          day,
+          title: isSat && shortType === 'holiday' ? `${baseTitle} (शनिबार)` : baseTitle,
+          eventType: shortType,
+          color: isSat ? ('red' as const) : shortColor,
+          illustrationKey: matched,
+          notes: shortHalfDay ? '१/२ दिने बिदा/कार्यक्रम' : '',
+        };
+      });
+      await commitCalendarEventsBatch(payloads);
+      notify(`${NEPALI_MONTH_SHORT[shortMonth]} मा ${payloads.length} दिनको बिदा/कार्यक्रम थपियो।`);
+      setShortTitle('');
+      setShortIllustration('');
+      setRangeModalOpen(false);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'calendarEvents');
+    } finally {
+      setSavingBatch(false);
+    }
+  };
+
+  const handleSaveSundays = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isStaff || !user || !sunTitle.trim()) return;
+    setSavingBatch(true);
+    try {
+      const months = sunScope === 'year' ? Array.from({ length: 12 }, (_, i) => i) : [sunScope];
+      const cleanTitle = sunTitle.trim();
+      const payloads: Array<{
+        monthIndex: number;
+        day: number;
+        title: string;
+        eventType: CalendarEventType;
+        color: CalendarEventItem['color'];
+        illustrationKey: string;
+        notes: string;
+      }> = [];
+      for (const mIdx of months) {
+        const { totalDays } = getMonthMeta(mIdx);
+        for (let d = 1; d <= totalDays; d++) {
+          if (getWeekdayForDate(mIdx, d) === 0) {
+            const existing = eventsByMonthAndDay[mIdx]?.[d] || [];
+            if (existing.some((ev) => ev.title.trim() === cleanTitle)) continue;
+            payloads.push({
+              monthIndex: mIdx,
+              day: d,
+              title: cleanTitle,
+              eventType: 'holiday',
+              color: sunColor,
+              illustrationKey: 'holiday',
+              notes: 'साप्ताहिक आइतबार बिदा',
+            });
+          }
+        }
+      }
+      if (payloads.length === 0) {
+        notify('सबै आइतबार पहिले नै थपिएका छन्।', 'info');
+      } else {
+        await commitCalendarEventsBatch(payloads);
+        notify(`${payloads.length} वटा आइतबार बिदा थपियो।`);
+      }
+      setRangeModalOpen(false);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'calendarEvents');
+    } finally {
+      setSavingBatch(false);
     }
   };
 
@@ -512,8 +847,8 @@ export function AcademicCalendarModule() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer mr-1">
             <input
               type="checkbox"
               checked={includeExtrasOnPrint}
@@ -523,13 +858,32 @@ export function AcademicCalendarModule() {
             Page 2 मा सूची पनि प्रिन्ट
           </label>
           {isStaff && (
-            <button
-              type="button"
-              onClick={() => openAddEventForDay(0, 1)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0f2744] hover:bg-[#16365c] text-white rounded-lg cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Add Event
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={openAllMonthsEditor}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-lg cursor-pointer"
+              >
+                <Settings2 className="w-4 h-4" /> महिनाको दिन छान्नुहोस्
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRangeTab('range');
+                  setRangeModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-lg cursor-pointer"
+              >
+                <CalendarRange className="w-4 h-4" /> यति–यति बिदा / परीक्षा / आइतबार
+              </button>
+              <button
+                type="button"
+                onClick={() => openAddEventForDay(0, 1)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#0f2744] hover:bg-[#16365c] text-white rounded-lg cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> कार्यक्रम थप्नुहोस्
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -654,13 +1008,17 @@ export function AcademicCalendarModule() {
                       }
 
                       const cellEvents = mMap[dayNum] || [];
-                      const primary = cellEvents[0];
+                      const isAutoSaturday = getWeekdayForDate(mIdx, dayNum) === 6;
+                      // If any event on this cell is a Saturday auto-red or red holiday, prioritize showing it in red
+                      const satRedEvent = cellEvents.find((ev) => ev.title.includes('शनिबार'));
+                      const primary = satRedEvent || cellEvents[0];
                       const style = primary ? COLOR_STYLES[primary.color] : null;
+                      const isRedHighlight = primary?.color === 'red' || Boolean(satRedEvent);
                       const tooltip = cellEvents.length
                         ? cellEvents
                             .map((ev) => `${shortNp} ${dayNum}: ${ev.title}${ev.notes ? ` (${ev.notes})` : ''}`)
                             .join('\n')
-                        : `${shortNp} ${dayNum} — Click to add event`;
+                        : `${shortNp} ${dayNum}${isAutoSaturday ? ' (शनिबार)' : ''} — Click to add event`;
 
                       return (
                         <td
@@ -668,8 +1026,18 @@ export function AcademicCalendarModule() {
                           onClick={() => handleCellClick(mIdx, dayNum)}
                           title={tooltip}
                           className={`h-[36px] sm:h-[40px] p-0.5 border border-slate-400 align-middle overflow-hidden transition-colors ${
-                            style ? style.cellBg : 'bg-white'
-                          } ${isStaff || cellEvents.length > 0 ? 'cursor-pointer hover:ring-1 hover:ring-inset hover:ring-[#0f2744]' : ''}`}
+                            satRedEvent
+                              ? 'bg-rose-200/95'
+                              : style
+                              ? style.cellBg
+                              : isAutoSaturday && primary
+                              ? 'bg-rose-200/95'
+                              : 'bg-white'
+                          } ${isRedHighlight ? 'text-rose-950' : ''} ${
+                            isStaff || cellEvents.length > 0
+                              ? 'cursor-pointer hover:ring-1 hover:ring-inset hover:ring-[#0f2744]'
+                              : ''
+                          }`}
                         >
                           {primary ? (
                             <div className="flex flex-col items-center justify-center w-full h-full leading-none gap-0.5">
@@ -901,7 +1269,7 @@ export function AcademicCalendarModule() {
         </div>
       )}
 
-      {/* Per-Month Days (29–32) Setup Modal */}
+      {/* Per-Month Days (29–32) & Start Weekday Setup Modal */}
       {editingMonthCfgIdx !== null && (
         <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
           <form
@@ -911,7 +1279,7 @@ export function AcademicCalendarModule() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-bold text-slate-900 font-devanagari">
-                  {NEPALI_MONTH_SHORT[editingMonthCfgIdx]} — कुल दिन
+                  {NEPALI_MONTH_SHORT[editingMonthCfgIdx]} — दिन र बार
                 </h3>
                 <p className="text-xs text-slate-500">Academic Year {activeYearBs}</p>
               </div>
@@ -923,17 +1291,38 @@ export function AcademicCalendarModule() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <select
-              value={cfgTotalDays}
-              onChange={(e) => setCfgTotalDays(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white tabular-nums"
-            >
-              {[29, 30, 31, 32].map((d) => (
-                <option key={d} value={d}>
-                  {d} दिन (Days)
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">कुल दिन (२९–३२)</label>
+              <select
+                value={cfgTotalDays}
+                onChange={(e) => setCfgTotalDays(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white tabular-nums"
+              >
+                {[29, 30, 31, 32].map((d) => (
+                  <option key={d} value={d}>
+                    {d} दिन (Days)
+                  </option>
+                ))}
+              </select>
+            </div>
+            {editingMonthCfgIdx === 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  बैशाख १ गतेको बार (शनिबार/आइतबार गणनाका लागि)
+                </label>
+                <select
+                  value={cfgStartWeekday}
+                  onChange={(e) => setCfgStartWeekday(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  {WEEKDAY_LABELS_NP.map((lbl, idx) => (
+                    <option key={lbl} value={idx}>
+                      {lbl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -952,6 +1341,515 @@ export function AcademicCalendarModule() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* All 12 Months Quick Days (29–32) & Baisakh 1 Weekday Modal */}
+      {allMonthsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 overflow-y-auto no-print">
+          <form
+            onSubmit={(e) => void handleSaveAllMonths(e)}
+            className="w-full max-w-2xl bg-white border border-slate-200 rounded-xl p-6 shadow-xl space-y-4 my-8"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#0f2744] font-devanagari">
+                  सबै १२ महिनाको दिन छान्नुहोस् ({activeYearBs})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  बैशाख १ को बार छानेपछि सबै महिनाका शनिबार र आइतबार स्वतः ठीक गणना हुन्छन्।
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAllMonthsModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
+              <label className="text-xs font-semibold text-slate-700 font-devanagari">
+                बैशाख १ गतेको सुरु हुने बार:
+              </label>
+              <select
+                value={draftBaisakhWeekday}
+                onChange={(e) => setDraftBaisakhWeekday(Number(e.target.value))}
+                className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                {WEEKDAY_LABELS_NP.map((lbl, idx) => (
+                  <option key={lbl} value={idx}>
+                    {lbl}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {BS_MONTHS.map((_, mIdx) => {
+                const daysVal = draftMonthLengths[mIdx] ?? 30;
+                return (
+                  <div
+                    key={mIdx}
+                    className="border border-slate-200 rounded-lg p-2.5 bg-white space-y-1.5"
+                  >
+                    <p className="text-xs font-bold text-[#0f2744] font-devanagari">
+                      {mIdx + 1}. {NEPALI_MONTH_SHORT[mIdx]}
+                    </p>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[29, 30, 31, 32].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() =>
+                            setDraftMonthLengths((prev) => {
+                              const next = [...prev];
+                              next[mIdx] = d;
+                              return next;
+                            })
+                          }
+                          className={`py-1 text-xs font-bold rounded tabular-nums cursor-pointer border ${
+                            daysVal === d
+                              ? 'bg-[#0f2744] text-white border-[#0f2744]'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+              <span className="text-xs font-semibold text-slate-600 font-devanagari tabular-nums">
+                जम्मा दिन: {draftMonthLengths.reduce((a, b) => a + b, 0)} दिन
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAllMonthsModalOpen(false)}
+                  className="px-4 py-2 text-sm bg-slate-100 rounded-lg text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAllMonths}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold bg-[#0f2744] text-white rounded-lg cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  {savingAllMonths ? 'Saving...' : 'सबै सेभ गर्नुहोस्'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Quick Range / Short 1-2 Day Holiday / Sunday Builder Modal */}
+      {rangeModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 overflow-y-auto no-print">
+          <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-xl p-6 shadow-xl space-y-4 my-8">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#0f2744] font-devanagari">
+                  छिटो बिदा / परीक्षा / आइतबार सेट गर्नुहोस्
+                </h3>
+                <p className="text-xs text-slate-500">
+                  लामो बिदा वा परीक्षाको बीचमा शनिबार परेमा स्वतः रातो हुन्छ।
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRangeModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex gap-1.5 border-b border-slate-200 pb-2">
+              {[
+                { id: 'range' as const, label: 'यति–यति बिदा / परीक्षा' },
+                { id: 'short' as const, label: '१ / २ दिने वा १/२ दिन बिदा' },
+                { id: 'sunday' as const, label: 'आइतबार बिदा' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setRangeTab(t.id)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg font-devanagari cursor-pointer ${
+                    rangeTab === t.id
+                      ? 'bg-[#0f2744] text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {rangeTab === 'range' && (
+              <form onSubmit={(e) => void handleSaveRangeEvents(e)} className="space-y-4">
+                <div className="flex flex-wrap gap-1.5">
+                  {RANGE_PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => {
+                        setRngTitle(p.title);
+                        setRngType(p.eventType);
+                        setRngColor(p.color);
+                        setRngIllustration(p.illustrationKey);
+                      }}
+                      className="px-2.5 py-1 text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-md font-devanagari cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      शीर्षक (Title) *
+                    </label>
+                    <input
+                      required
+                      value={rngTitle}
+                      onChange={(e) => {
+                        setRngTitle(e.target.value);
+                        const auto = matchIllustrationByKeyword(e.target.value);
+                        if (auto) setRngIllustration(auto);
+                      }}
+                      placeholder="जस्तै: दशैं बिदा, तिहार बिदा, वर्षे बिदा, प्रथम परीक्षा"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-devanagari"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      सुरु महिना र गते (देखि)
+                    </label>
+                    <div className="flex gap-2">
+                      <select
+                        value={rngStartMonth}
+                        onChange={(e) => setRngStartMonth(Number(e.target.value))}
+                        className="flex-1 px-2 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        {NEPALI_MONTH_SHORT.map((m, i) => (
+                          <option key={m} value={i}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={1}
+                        max={getMonthMeta(rngStartMonth).totalDays}
+                        value={rngStartDay}
+                        onChange={(e) => setRngStartDay(Number(e.target.value))}
+                        className="w-20 px-2 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      अन्त्य महिना र गते (सम्म)
+                    </label>
+                    <div className="flex gap-2">
+                      <select
+                        value={rngEndMonth}
+                        onChange={(e) => setRngEndMonth(Number(e.target.value))}
+                        className="flex-1 px-2 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        {NEPALI_MONTH_SHORT.map((m, i) => (
+                          <option key={m} value={i}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={1}
+                        max={getMonthMeta(rngEndMonth).totalDays}
+                        value={rngEndDay}
+                        onChange={(e) => setRngEndDay(Number(e.target.value))}
+                        className="w-20 px-2 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">प्रकार</label>
+                    <select
+                      value={rngType}
+                      onChange={(e) => setRngType(e.target.value as CalendarEventType)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {EVENT_TYPE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">रङ</label>
+                    <select
+                      value={rngColor}
+                      onChange={(e) => setRngColor(e.target.value as CalendarEventItem['color'])}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {(Object.keys(COLOR_STYLES) as CalendarEventItem['color'][]).map((c) => (
+                        <option key={c} value={c}>
+                          {COLOR_STYLES[c].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2.5 cursor-pointer font-devanagari">
+                  <input
+                    type="checkbox"
+                    checked={rngAutoSatRed}
+                    onChange={(e) => setRngAutoSatRed(e.target.checked)}
+                    className="rounded border-rose-300"
+                  />
+                  बीचमा शनिबार परेमा स्वतः रातो रङ लगाउनुहोस् (Auto-Red Saturdays)
+                </label>
+
+                <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-devanagari">
+                  <span>
+                    कुल दिन: <strong>{rangePreviewDates.length}</strong> दिन
+                  </span>
+                  <span className="text-rose-700 font-bold">
+                    शनिबार परेका दिन: {rangePreviewSatCount} दिन
+                  </span>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRangeModalOpen(false)}
+                    className="px-4 py-2 text-sm bg-slate-100 rounded-lg text-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingBatch || rangePreviewDates.length === 0}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold bg-[#9f1239] text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingBatch ? 'Saving...' : 'क्यालेन्डरमा राख्नुहोस्'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {rangeTab === 'short' && (
+              <form onSubmit={(e) => void handleSaveShortHoliday(e)} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      बिदा / कार्यक्रमको नाम (स्वतः चित्र मिलान हुन्छ) *
+                    </label>
+                    <input
+                      required
+                      value={shortTitle}
+                      onChange={(e) => {
+                        setShortTitle(e.target.value);
+                        const auto = matchIllustrationByKeyword(e.target.value);
+                        if (auto) setShortIllustration(auto);
+                      }}
+                      placeholder="जस्तै: होली, जनैपूर्णिमा, ल्होसार, माघी, पिकनिक, डान्स, क्विज, सरसफाइ, फूलबारी"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-devanagari"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">महिना</label>
+                    <select
+                      value={shortMonth}
+                      onChange={(e) => setShortMonth(Number(e.target.value))}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {NEPALI_MONTH_SHORT.map((m, i) => (
+                        <option key={m} value={i}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">गते</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={getMonthMeta(shortMonth).totalDays}
+                      value={shortDay1}
+                      onChange={(e) => setShortDay1(Number(e.target.value))}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">प्रकार</label>
+                    <select
+                      value={shortType}
+                      onChange={(e) => setShortType(e.target.value as CalendarEventType)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {EVENT_TYPE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">रङ</label>
+                    <select
+                      value={shortColor}
+                      onChange={(e) => setShortColor(e.target.value as CalendarEventItem['color'])}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {(Object.keys(COLOR_STYLES) as CalendarEventItem['color'][]).map((c) => (
+                        <option key={c} value={c}>
+                          {COLOR_STYLES[c].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer font-devanagari">
+                    <input
+                      type="checkbox"
+                      checked={shortTwoDays}
+                      onChange={(e) => setShortTwoDays(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    लगातार २ दिन राख्नुहोस् ({shortDay1} र {shortDay1 + 1} गते)
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer font-devanagari">
+                    <input
+                      type="checkbox"
+                      checked={shortHalfDay}
+                      onChange={(e) => setShortHalfDay(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    १/२ दिन (Half Day) चिन्ह लगाउनुहोस्
+                  </label>
+                </div>
+
+                {shortIllustration && (
+                  <div className="flex items-center gap-2.5 p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                    <HumanActionIllustration illustrationKey={shortIllustration} className="w-9 h-9" />
+                    <span className="text-xs text-slate-600 font-devanagari">
+                      स्वतः छानिएको चित्र: <strong>{shortIllustration}</strong>
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRangeModalOpen(false)}
+                    className="px-4 py-2 text-sm bg-slate-100 rounded-lg text-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingBatch}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold bg-[#0f2744] text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingBatch ? 'Saving...' : 'थप्नुहोस्'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {rangeTab === 'sunday' && (
+              <form onSubmit={(e) => void handleSaveSundays(e)} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      कुन महिनामा राख्ने?
+                    </label>
+                    <select
+                      value={sunScope === 'year' ? 'year' : String(sunScope)}
+                      onChange={(e) =>
+                        setSunScope(e.target.value === 'year' ? 'year' : Number(e.target.value))
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="year">पूरै वर्ष (बैशाख–चैत सबै आइतबार)</option>
+                      {NEPALI_MONTH_SHORT.map((m, i) => (
+                        <option key={m} value={String(i)}>
+                          {m} महिनाको मात्र
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">रङ</label>
+                    <select
+                      value={sunColor}
+                      onChange={(e) => setSunColor(e.target.value as CalendarEventItem['color'])}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {(Object.keys(COLOR_STYLES) as CalendarEventItem['color'][]).map((c) => (
+                        <option key={c} value={c}>
+                          {COLOR_STYLES[c].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      शीर्षक (Title)
+                    </label>
+                    <input
+                      required
+                      value={sunTitle}
+                      onChange={(e) => setSunTitle(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-devanagari"
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-slate-500 font-devanagari">
+                  बैशाख १ को बार अनुसार सबै आइतबार स्वतः पत्ता लगाई थपिनेछ।
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRangeModalOpen(false)}
+                    className="px-4 py-2 text-sm bg-slate-100 rounded-lg text-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingBatch}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold bg-[#9f1239] text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingBatch ? 'Saving...' : 'आइतबार बिदा राख्नुहोस्'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
 
