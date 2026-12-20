@@ -254,7 +254,7 @@ export function LetterheadModule() {
     }
   };
 
-  const previewData = editing ? form : selected;
+  const previewData = editing ? form : selected ?? form;
 
   return (
     <div className="space-y-6">
@@ -576,14 +576,13 @@ export function LetterheadModule() {
           </div>
 
           {/* Official A4 Letterhead Preview */}
-          {previewData ? (
-            <div
-              ref={sheetRef}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerLeave={handlePointerUp}
-              className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-8 lg:p-12 print-sheet"
-            >
+          <div
+            ref={sheetRef}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerLeave={handlePointerUp}
+            className="relative overflow-hidden min-h-[680px] bg-white border border-slate-200 rounded-xl p-8 lg:p-12 print-sheet"
+          >
               {selected && !editing && isStaff && (
                 <div className="flex flex-wrap items-center justify-end gap-2 mb-6 pb-4 border-b border-slate-100 no-print">
                   <button
@@ -688,6 +687,7 @@ export function LetterheadModule() {
               {showLogo && (
                 <div
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     draggingRef.current = 'logo';
                   }}
@@ -713,6 +713,7 @@ export function LetterheadModule() {
               {showStamp && (
                 <div
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     draggingRef.current = 'stamp';
                   }}
@@ -740,6 +741,7 @@ export function LetterheadModule() {
               {showHeadSeal && (
                 <div
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     draggingRef.current = 'headSeal';
                   }}
@@ -760,13 +762,7 @@ export function LetterheadModule() {
                   />
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-              <FileText className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-              <p className="text-sm font-medium text-slate-700">Select a letter or click &ldquo;New Letter&rdquo; to preview official letterhead</p>
-            </div>
-          )}
+          </div>
         </div>
       </div>
 
