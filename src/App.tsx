@@ -128,12 +128,17 @@ function PortalShell() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0f2744] text-white font-bold flex items-center justify-center mx-auto">
-            V
-          </div>
-          <p className="text-sm text-slate-600 font-medium">Loading Vidyalaya Smart Portal...</p>
+      <div className="min-h-screen auto-bg-vibrant flex items-center justify-center p-6">
+        <div className="text-center space-y-4 bg-white/90 backdrop-blur-md px-10 py-8 rounded-2xl shadow-2xl border border-white/60">
+          <img
+            src="/pwa-192x192.png"
+            alt="Vidyalaya Smart Portal"
+            className="w-16 h-16 rounded-2xl mx-auto shadow-lg border-2 border-white object-cover"
+          />
+          <p className="text-sm text-slate-800 font-bold tracking-tight">
+            Vidyalaya Smart Portal
+          </p>
+          <p className="text-xs text-slate-600 font-medium">Loading...</p>
         </div>
       </div>
     );
@@ -289,7 +294,7 @@ function PortalShell() {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex auto-bg-soft">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen no-print">
         {sidebarContent}

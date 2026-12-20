@@ -100,8 +100,8 @@ export function RoleApprovalGate() {
   const activeReqRole = (userProfile?.requestedRole as UserRole) || 'parent';
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+    <div className="min-h-screen auto-bg-vibrant flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-2xl bg-white/95 backdrop-blur-md border border-white/60 rounded-2xl shadow-2xl overflow-hidden">
         <div className="bg-[#0f2744] text-white px-6 py-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img

@@ -17,31 +17,32 @@ export function LoginView() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col auto-bg-vibrant">
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12">
-        {/* Left photographic institutional showcase */}
-        <div className="relative lg:col-span-7 min-h-[340px] lg:min-h-full bg-[#0f2744] overflow-hidden flex flex-col justify-end">
+        {/* Left photographic institutional showcase with vibrant color wash */}
+        <div className="relative lg:col-span-7 min-h-[340px] lg:min-h-full overflow-hidden flex flex-col justify-end">
           <img
             src={GENERATED_IMAGES.campus}
             alt="Nepali secondary school campus in the Himalayan foothills"
             referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
+            className="absolute inset-0 w-full h-full object-cover opacity-80 mix-blend-luminosity lg:mix-blend-normal"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0b1c30]/95 via-[#0f2744]/55 to-[#0f2744]/20" />
+          <div className="absolute inset-0 auto-bg-vibrant opacity-60 mix-blend-multiply" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent" />
           <div className="relative z-10 p-8 lg:p-12 text-white max-w-2xl">
-            <p className="text-sm font-medium text-rose-200 mb-2 font-devanagari">
+            <p className="text-sm font-medium text-amber-200 mb-2 font-devanagari">
               विद्यालय स्मार्ट पोर्टल · शैक्षिक वर्ष {schoolProfile.academicYearBs}
             </p>
-            <h1 className="text-3xl lg:text-5xl font-bold tracking-tight text-white mb-4 leading-tight text-balance">
+            <h1 className="text-3xl lg:text-5xl font-bold tracking-tight text-white mb-4 leading-tight text-balance drop-shadow-sm">
               Vidyalaya Smart Portal
             </h1>
-            <p className="text-base text-slate-200 leading-relaxed mb-6">
+            <p className="text-base text-slate-100 leading-relaxed mb-6">
               Unified school administration, official Nepali letterhead correspondence, Education Act 2028 SIP planning, role-separated communication, question banking, and QR attendance registers.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm text-slate-100/95 pt-4 border-t border-white/15">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm text-white/95 pt-4 border-t border-white/25">
               {capabilities.map(({ icon: Icon, label }) => (
                 <div key={label} className="flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 text-rose-300 shrink-0" />
+                  <Icon className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>{label}</span>
                 </div>
               ))}
@@ -49,13 +50,13 @@ export function LoginView() {
           </div>
         </div>
 
-        {/* Right authentication surface */}
-        <div className="lg:col-span-5 flex flex-col justify-center px-6 py-12 lg:px-14 bg-white">
-          <div className="max-w-sm w-full mx-auto">
+        {/* Right authentication surface over live auto-changing colorful backdrop */}
+        <div className="lg:col-span-5 flex flex-col justify-center px-6 py-12 lg:px-12">
+          <div className="max-w-sm w-full mx-auto bg-white/92 backdrop-blur-md rounded-2xl shadow-2xl border border-white/60 p-7 sm:p-8">
             <img
               src="/pwa-192x192.png"
               alt="Vidyalaya Smart Portal app icon"
-              className="w-14 h-14 rounded-xl mb-6 border border-slate-200 shadow-sm object-cover"
+              className="w-16 h-16 rounded-2xl mb-5 border-2 border-white shadow-lg object-cover"
             />
 
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">

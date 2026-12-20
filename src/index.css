@@ -29,9 +29,67 @@ h1, h2, h3, h4, .font-display {
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes vidyalayaColorFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  25% {
+    background-position: 50% 100%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  75% {
+    background-position: 50% 0%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Vivid smooth auto-changing gradient for opening / login / loading / approval screens */
+.auto-bg-vibrant {
+  background: linear-gradient(
+    -45deg,
+    #1d4ed8,
+    #7c3aed,
+    #be123c,
+    #d97706,
+    #047857,
+    #0284c7
+  );
+  background-size: 400% 400%;
+  animation: vidyalayaColorFlow 18s ease infinite;
+}
+
+/* Soft, readable auto-changing pastel gradient for the main portal shell */
+.auto-bg-soft {
+  background: linear-gradient(
+    -45deg,
+    #dbeafe,
+    #fce7f3,
+    #fef3c7,
+    #d1fae5,
+    #e0e7ff,
+    #ffedd5
+  );
+  background-size: 380% 380%;
+  animation: vidyalayaColorFlow 22s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-bg-vibrant,
+  .auto-bg-soft {
+    animation: none;
+  }
+}
+
 @media print {
-  body {
+  body,
+  .auto-bg-vibrant,
+  .auto-bg-soft {
     background: #ffffff !important;
+    animation: none !important;
     color: #000000 !important;
   }
   .no-print {

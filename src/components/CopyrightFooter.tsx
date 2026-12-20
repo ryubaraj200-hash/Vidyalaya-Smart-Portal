@@ -29,14 +29,14 @@ export function CopyrightFooter({ variant = 'page', onSupportClick }: CopyrightF
 
   if (variant === 'login') {
     return (
-      <footer className="w-full py-4 px-6 border-t border-slate-200 bg-white text-center text-xs text-slate-600 select-none">
+      <footer className="w-full py-4 px-6 border-t border-white/40 bg-white/85 backdrop-blur-md text-center text-xs text-slate-800 font-medium select-none">
         {notice}
       </footer>
     );
   }
 
   return (
-    <footer className="mt-10 pt-4 pb-6 border-t border-slate-200 text-center text-xs text-slate-500 no-print space-y-2 select-none">
+    <footer className="mt-10 pt-4 pb-6 border-t border-slate-300/60 text-center text-xs text-slate-700 no-print space-y-2 select-none">
       {onSupportClick && (
         <div>
           <button
