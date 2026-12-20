@@ -2,9 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Edit3,
+  LayoutGrid,
   Plus,
   Printer,
+  Rows3,
   Save,
+  Settings2,
   Sparkles,
   Trash2,
   Upload,
@@ -61,30 +64,34 @@ const EVENT_TYPE_OPTIONS: Array<{ value: CalendarEventType; label: string }> = [
 
 const COLOR_STYLES: Record<
   CalendarEventItem['color'],
-  { bg: string; border: string; text: string; label: string }
+  { bg: string; border: string; text: string; dot: string; label: string }
 > = {
   red: {
     bg: 'bg-rose-50',
     border: 'border-rose-300',
     text: 'text-rose-800',
+    dot: 'bg-[#9f1239]',
     label: 'Red (Holiday / Exam / Sat)',
   },
   navy: {
     bg: 'bg-slate-100',
     border: 'border-[#0f2744]/30',
     text: 'text-[#0f2744]',
+    dot: 'bg-[#0f2744]',
     label: 'Navy (Meeting / Academic)',
   },
   emerald: {
     bg: 'bg-emerald-50',
     border: 'border-emerald-300',
     text: 'text-emerald-800',
+    dot: 'bg-emerald-700',
     label: 'Emerald (Activity / ECA)',
   },
   amber: {
     bg: 'bg-amber-50',
     border: 'border-amber-300',
     text: 'text-amber-900',
+    dot: 'bg-amber-600',
     label: 'Amber (Festival / Barshikotsav)',
   },
 };
@@ -92,20 +99,21 @@ const COLOR_STYLES: Record<
 export function AcademicCalendarModule() {
   const { user, isStaff, schoolProfile, notify } = usePortal();
 
-  const [tab, setTab] = useState<'calendar' | 'barshikotsav'>('calendar');
-  const [monthIndex, setMonthIndex] = useState<number>(0);
+  const [layoutMode, setLayoutMode] = useState<'poster' | 'wide'>('poster');
   const [monthConfigs, setMonthConfigs] = useState<Record<string, CalendarMonthConfig>>({});
   const [events, setEvents] = useState<CalendarEventItem[]>([]);
   const [barshikotsavDays, setBarshikotsavDays] = useState<BarshikotsavDay[]>([]);
 
-  // Local month config form state
-  const [cfgStartWeekday, setCfgStartWeekday] = useState<number>(DEFAULT_START_WEEKDAYS[0]);
-  const [cfgTotalDays, setCfgTotalDays] = useState<number>(DEFAULT_MONTH_LENGTHS[0]);
+  // Per-month inline grid setup modal
+  const [editingMonthCfgIdx, setEditingMonthCfgIdx] = useState<number | null>(null);
+  const [cfgStartWeekday, setCfgStartWeekday] = useState<number>(0);
+  const [cfgTotalDays, setCfgTotalDays] = useState<number>(30);
   const [savingCfg, setSavingCfg] = useState(false);
 
   // Event modal state
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(0);
   const [selectedDay, setSelectedDay] = useState<number>(1);
   const [evTitle, setEvTitle] = useState('');
   const [evType, setEvType] = useState<CalendarEventType>('custom');
@@ -131,6 +139,7 @@ export function AcademicCalendarModule() {
   const [deleteTargetB, setDeleteTargetB] = useState<BarshikotsavDay | null>(null);
 
   const activeYearBs = schoolProfile.academicYearBs || schoolProfile.currentYearBs || '2083';
+  const safeYearKey = activeYearBs.replace(/[^a-zA-Z0-9]/g, '');
 
   useEffect(() => {
     const qMonths = query(
@@ -143,8 +152,7 @@ export function AcademicCalendarModule() {
       (snap) => {
         const map: Record<string, CalendarMonthConfig> = {};
         snap.docs.forEach((d) => {
-          const data = { id: d.id, ...(d.data() as Omit<CalendarMonthConfig, 'id'>) };
-          map[d.id] = data;
+          map[d.id] = { id: d.id, ...(d.data() as Omit<CalendarMonthConfig, 'id'>) };
         });
         setMonthConfigs(map);
       },
@@ -191,46 +199,55 @@ export function AcademicCalendarModule() {
     };
   }, []);
 
-  const currentMonthDocId = `${activeYearBs.replace(/[^a-zA-Z0-9]/g, '')}_${monthIndex}`;
-  const activeMonthCfg = monthConfigs[currentMonthDocId];
-
-  useEffect(() => {
-    if (activeMonthCfg) {
-      setCfgStartWeekday(activeMonthCfg.startWeekday);
-      setCfgTotalDays(activeMonthCfg.totalDays);
-    } else {
-      setCfgStartWeekday(DEFAULT_START_WEEKDAYS[monthIndex] ?? 0);
-      setCfgTotalDays(DEFAULT_MONTH_LENGTHS[monthIndex] ?? 30);
-    }
-  }, [activeMonthCfg, monthIndex]);
-
-  const monthEvents = useMemo(
+  const yearEvents = useMemo(
     () =>
-      events.filter(
-        (e) => e.monthIndex === monthIndex && (e.yearBs === activeYearBs || !e.yearBs)
-      ),
-    [events, monthIndex, activeYearBs]
+      events
+        .filter((e) => e.yearBs === activeYearBs || !e.yearBs)
+        .sort((a, b) => a.monthIndex - b.monthIndex || a.day - b.day),
+    [events, activeYearBs]
   );
 
-  const eventsByDay = useMemo(() => {
-    const map: Record<number, CalendarEventItem[]> = {};
-    for (const ev of monthEvents) {
-      if (!map[ev.day]) map[ev.day] = [];
-      map[ev.day].push(ev);
+  const eventsByMonthAndDay = useMemo(() => {
+    const map: Record<number, Record<number, CalendarEventItem[]>> = {};
+    for (const ev of yearEvents) {
+      if (!map[ev.monthIndex]) map[ev.monthIndex] = {};
+      if (!map[ev.monthIndex][ev.day]) map[ev.monthIndex][ev.day] = [];
+      map[ev.monthIndex][ev.day].push(ev);
     }
     return map;
-  }, [monthEvents]);
+  }, [yearEvents]);
 
-  const handleSaveMonthConfig = async () => {
-    if (!isStaff || !user) return;
+  const getMonthGridMeta = (mIdx: number) => {
+    const docId = `${safeYearKey}_${mIdx}`;
+    const cfg = monthConfigs[docId];
+    return {
+      docId,
+      cfg,
+      startWeekday: cfg?.startWeekday ?? DEFAULT_START_WEEKDAYS[mIdx] ?? 0,
+      totalDays: cfg?.totalDays ?? DEFAULT_MONTH_LENGTHS[mIdx] ?? 30,
+    };
+  };
+
+  const openMonthConfig = (mIdx: number) => {
+    const meta = getMonthGridMeta(mIdx);
+    setEditingMonthCfgIdx(mIdx);
+    setCfgStartWeekday(meta.startWeekday);
+    setCfgTotalDays(meta.totalDays);
+  };
+
+  const handleSaveMonthConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isStaff || !user || editingMonthCfgIdx === null) return;
     setSavingCfg(true);
+    const mIdx = editingMonthCfgIdx;
+    const { docId, cfg } = getMonthGridMeta(mIdx);
     try {
-      const ref = doc(db, 'calendarMonths', currentMonthDocId);
+      const ref = doc(db, 'calendarMonths', docId);
       const totalDaysInt = Math.min(32, Math.max(29, Math.round(cfgTotalDays)));
       const startInt = Math.min(6, Math.max(0, Math.round(cfgStartWeekday)));
-      if (activeMonthCfg) {
+      if (cfg) {
         await updateDoc(ref, {
-          monthName: BS_MONTHS[monthIndex],
+          monthName: BS_MONTHS[mIdx],
           yearBs: activeYearBs,
           startWeekday: startInt,
           totalDays: totalDaysInt,
@@ -239,8 +256,8 @@ export function AcademicCalendarModule() {
         });
       } else {
         await setDoc(ref, {
-          monthIndex,
-          monthName: BS_MONTHS[monthIndex],
+          monthIndex: mIdx,
+          monthName: BS_MONTHS[mIdx],
           yearBs: activeYearBs,
           startWeekday: startInt,
           totalDays: totalDaysInt,
@@ -250,15 +267,17 @@ export function AcademicCalendarModule() {
           updatedAt: serverTimestamp(),
         });
       }
-      notify(`Saved layout for ${BS_MONTHS[monthIndex]} (${totalDaysInt} days).`);
+      notify(`Updated grid for ${BS_MONTHS[mIdx]} (${totalDaysInt} days).`);
+      setEditingMonthCfgIdx(null);
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `calendarMonths/${currentMonthDocId}`);
+      handleFirestoreError(err, OperationType.WRITE, `calendarMonths/${docId}`);
     } finally {
       setSavingCfg(false);
     }
   };
 
-  const openAddEventForDay = (day: number) => {
+  const openAddEventForDay = (mIdx: number, day: number) => {
+    setSelectedMonthIdx(mIdx);
     setSelectedDay(day);
     setEditingEventId(null);
     setEvTitle('');
@@ -273,6 +292,7 @@ export function AcademicCalendarModule() {
   };
 
   const openEditEvent = (ev: CalendarEventItem) => {
+    setSelectedMonthIdx(ev.monthIndex);
     setSelectedDay(ev.day);
     setEditingEventId(ev.id);
     setEvTitle(ev.title);
@@ -316,9 +336,8 @@ export function AcademicCalendarModule() {
     setSavingEv(true);
     try {
       const dayInt = Math.min(32, Math.max(1, Math.round(selectedDay)));
-      const autoColor: CalendarEventItem['color'] = evColor;
       const payload = {
-        monthIndex,
+        monthIndex: selectedMonthIdx,
         day: dayInt,
         yearBs: activeYearBs,
         title: evTitle.trim().slice(0, 180),
@@ -326,7 +345,7 @@ export function AcademicCalendarModule() {
         meetingSubtype: evType === 'meeting' ? evMeetingSubtype : '',
         illustrationKey: evIllustration || '',
         customImageUrl: evCustomImage || '',
-        color: autoColor,
+        color: evColor,
         notes: evNotes.trim().slice(0, 2000),
         sourceActivityId: evSourceActivityId || '',
         visibility: 'school' as const,
@@ -451,376 +470,552 @@ export function AcademicCalendarModule() {
     }
   };
 
-  const totalCells = Math.ceil((cfgStartWeekday + cfgTotalDays) / 7) * 7;
-  const cells = Array.from({ length: totalCells }, (_, idx) => {
-    const dayNum = idx - cfgStartWeekday + 1;
-    const isValid = dayNum >= 1 && dayNum <= cfgTotalDays;
-    const weekday = idx % 7;
-    return { idx, dayNum, isValid, weekday };
-  });
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const holidayCount = yearEvents.filter((e) => e.eventType === 'holiday').length;
+  const examCount = yearEvents.filter((e) => e.eventType === 'exam').length;
+  const meetingCount = yearEvents.filter((e) => e.eventType === 'meeting').length;
+  const programmeCount = yearEvents.filter(
+    (e) => e.eventType === 'programme' || e.eventType === 'activity'
+  ).length;
 
   return (
     <div className="space-y-6">
+      {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-4 no-print">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 font-display">
-            Annual Academic Calendar & Barshikotsav
+            Annual Academic Calendar (कार्य पात्रो)
           </h1>
           <p className="text-sm text-slate-600 font-devanagari mt-0.5">
-            वार्षिक शैक्षिक पात्रो ({activeYearBs}) · सजीव कार्य चित्र तथा वार्षिकोत्सव कार्यतालिका
+            सम्पूर्ण १२ महिना (बैशाख – चैत), कार्यक्रम सारांश र वार्षिकोत्सव तालिका एकै ठाउँमा · शैक्षिक वर्ष {activeYearBs}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200">
             <button
-              onClick={() => setTab('calendar')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-                tab === 'calendar' ? 'bg-white text-[#0f2744] shadow-sm' : 'text-slate-600'
+              type="button"
+              onClick={() => setLayoutMode('poster')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                layoutMode === 'poster' ? 'bg-white text-[#0f2744] shadow-sm' : 'text-slate-600'
               }`}
+              title="2-Column Wall Karya Patro"
             >
-              12-Month Calendar
+              <LayoutGrid className="w-3.5 h-3.5" /> Poster
             </button>
             <button
-              onClick={() => setTab('barshikotsav')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-                tab === 'barshikotsav' ? 'bg-white text-[#0f2744] shadow-sm' : 'text-slate-600'
+              type="button"
+              onClick={() => setLayoutMode('wide')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                layoutMode === 'wide' ? 'bg-white text-[#0f2744] shadow-sm' : 'text-slate-600'
               }`}
+              title="Full-Width Monthly Flow"
             >
-              Barshikotsav Planner ({barshikotsavDays.length})
+              <Rows3 className="w-3.5 h-3.5" /> Wide
             </button>
           </div>
+          {isStaff && (
+            <button
+              type="button"
+              onClick={() => openAddEventForDay(0, 1)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0f2744] hover:bg-[#16365c] text-white rounded-lg cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add Event
+            </button>
+          )}
           <button
+            type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#9f1239] hover:bg-[#881337] text-white rounded-lg cursor-pointer"
           >
-            <Printer className="w-4 h-4" /> Print
+            <Printer className="w-4 h-4" /> Print Karya Patro
           </button>
         </div>
       </div>
 
-      {tab === 'calendar' ? (
-        <div className="space-y-5">
-          {/* Month Tabs */}
-          <div className="bg-white border border-slate-200 rounded-xl p-2 flex flex-wrap gap-1 no-print">
+      {/* Unified Official Karya Patro Header Banner */}
+      <div className="bg-white border-2 border-[#0f2744] rounded-xl p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+          <div className="flex flex-col sm:flex-row items-center gap-4">
+            {schoolProfile.logoDataUrl ? (
+              <img
+                src={schoolProfile.logoDataUrl}
+                alt="School Logo"
+                className="w-16 h-16 rounded-lg object-cover border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div className="w-14 h-14 rounded-lg bg-[#0f2744] text-white flex items-center justify-center shrink-0">
+                <CalendarDays className="w-7 h-7" />
+              </div>
+            )}
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0f2744] font-devanagari">
+                {schoolProfile.schoolNameNp}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600">
+                {schoolProfile.palika} - {schoolProfile.ward}, {schoolProfile.district} · IEMIS {schoolProfile.iemisCode}
+              </p>
+              <p className="text-sm font-bold text-[#9f1239] font-devanagari mt-0.5">
+                वार्षिक शैक्षिक कार्य पात्रो — शैक्षिक वर्ष {activeYearBs} (आर्थिक वर्ष {schoolProfile.fiscalYearBs})
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center shrink-0">
+            <div className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200">
+              <p className="text-lg font-bold text-[#9f1239] tabular-nums leading-tight">{holidayCount}</p>
+              <p className="text-[10px] font-semibold text-rose-800">Holidays</p>
+            </div>
+            <div className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200">
+              <p className="text-lg font-bold text-[#0f2744] tabular-nums leading-tight">{examCount}</p>
+              <p className="text-[10px] font-semibold text-slate-700">Exams</p>
+            </div>
+            <div className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200">
+              <p className="text-lg font-bold text-[#0f2744] tabular-nums leading-tight">{meetingCount}</p>
+              <p className="text-[10px] font-semibold text-slate-700">Meetings</p>
+            </div>
+            <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200">
+              <p className="text-lg font-bold text-emerald-800 tabular-nums leading-tight">{programmeCount}</p>
+              <p className="text-[10px] font-semibold text-emerald-800">ECA/Prog.</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Color Legend + Quick Smooth Jump Bar */}
+        <div className="mt-4 pt-4 border-t border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-slate-600">
+            {(Object.keys(COLOR_STYLES) as CalendarEventItem['color'][]).map((c) => (
+              <span key={c} className="inline-flex items-center gap-1.5">
+                <span className={`w-2.5 h-2.5 rounded-full ${COLOR_STYLES[c].dot}`} />
+                {COLOR_STYLES[c].label}
+              </span>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-1 no-print">
             {BS_MONTHS.map((m, i) => (
               <button
                 key={m}
-                onClick={() => setMonthIndex(i)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                  monthIndex === i
-                    ? 'bg-[#0f2744] text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
+                type="button"
+                onClick={() => scrollToSection(`karya-month-${i}`)}
+                className="px-2 py-0.5 text-[10px] font-semibold rounded border border-slate-200 bg-slate-50 hover:bg-[#0f2744] hover:text-white text-slate-700 transition-colors cursor-pointer"
               >
                 {m.split(' ')[0]}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => scrollToSection('karya-barshikotsav')}
+              className="px-2 py-0.5 text-[10px] font-semibold rounded border border-amber-300 bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-900 transition-colors cursor-pointer"
+            >
+              वार्षिकोत्सव
+            </button>
           </div>
+        </div>
+      </div>
 
-          {/* Customizable Month Setup Bar */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-end justify-between gap-4 no-print">
-            <div className="flex flex-wrap items-end gap-4">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Starting Weekday (महिनाको १ गते)
-                </label>
-                <select
-                  value={cfgStartWeekday}
-                  disabled={!isStaff}
-                  onChange={(e) => setCfgStartWeekday(Number(e.target.value))}
-                  className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
-                >
-                  {WEEKDAYS.map((w, i) => (
-                    <option key={w.short} value={i}>
-                      {w.short} ({w.np})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Total Days (२९–३२ दिन)
-                </label>
-                <select
-                  value={cfgTotalDays}
-                  disabled={!isStaff}
-                  onChange={(e) => setCfgTotalDays(Number(e.target.value))}
-                  className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50 tabular-nums"
-                >
-                  {[29, 30, 31, 32].map((d) => (
-                    <option key={d} value={d}>
-                      {d} Days
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {isStaff && (
-                <button
-                  onClick={() => void handleSaveMonthConfig()}
-                  disabled={savingCfg}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0f2744] hover:bg-[#16365c] text-white rounded-lg cursor-pointer disabled:opacity-50"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {savingCfg ? 'Saving...' : 'Save Month Grid'}
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-slate-500">
-              Click any date box to add, edit, or attach human-action illustrations.
-            </p>
-          </div>
+      {/* ALL 12 MONTHS CONTINUOUS KARYA PATRO GRID */}
+      <div
+        className={
+          layoutMode === 'poster'
+            ? 'grid grid-cols-1 xl:grid-cols-2 gap-6'
+            : 'grid grid-cols-1 gap-6'
+        }
+      >
+        {BS_MONTHS.map((monthLabel, mIdx) => {
+          const { startWeekday, totalDays } = getMonthGridMeta(mIdx);
+          const totalCells = Math.ceil((startWeekday + totalDays) / 7) * 7;
+          const cells = Array.from({ length: totalCells }, (_, idx) => {
+            const dayNum = idx - startWeekday + 1;
+            return {
+              idx,
+              dayNum,
+              isValid: dayNum >= 1 && dayNum <= totalDays,
+              weekday: idx % 7,
+            };
+          });
+          const mEventsMap = eventsByMonthAndDay[mIdx] || {};
+          const mEventCount = Object.values(mEventsMap).reduce((sum, arr) => sum + arr.length, 0);
 
-          {/* Calendar Grid */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
-              <div>
-                <h2 className="text-lg font-bold text-[#0f2744] font-devanagari">
-                  {BS_MONTHS[monthIndex]} · {activeYearBs}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {schoolProfile.schoolNameNp} · {cfgTotalDays} days
-                </p>
-              </div>
-              <CalendarDays className="w-5 h-5 text-[#9f1239]" />
-            </div>
-
-            <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
-              {WEEKDAYS.map((w, i) => (
-                <div
-                  key={w.short}
-                  className={`py-2.5 text-center text-xs font-bold border-r last:border-r-0 border-slate-200 ${
-                    i === 6 ? 'text-[#9f1239] bg-rose-50/60' : 'text-slate-700'
-                  }`}
-                >
-                  <div>{w.short}</div>
-                  <div className="text-[11px] font-normal font-devanagari">{w.np}</div>
+          return (
+            <section
+              key={monthLabel}
+              id={`karya-month-${mIdx}`}
+              className="bg-white border border-slate-300 rounded-xl overflow-hidden break-inside-avoid scroll-mt-20"
+            >
+              {/* Month Header */}
+              <div className="px-4 py-2.5 bg-[#0f2744] text-white flex items-center justify-between gap-2">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="text-[11px] font-mono text-rose-200 tabular-nums shrink-0">
+                    {String(mIdx + 1).padStart(2, '0')}
+                  </span>
+                  <h3 className="text-sm sm:text-base font-bold font-devanagari truncate">
+                    {monthLabel} · {activeYearBs}
+                  </h3>
+                  <span className="text-[10px] text-slate-300 shrink-0 tabular-nums">
+                    ({totalDays} दिन{mEventCount > 0 ? ` · ${mEventCount} कार्यक्रम` : ''})
+                  </span>
                 </div>
-              ))}
-            </div>
+                {isStaff && (
+                  <button
+                    type="button"
+                    onClick={() => openMonthConfig(mIdx)}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-white/10 hover:bg-white/20 rounded text-white no-print cursor-pointer shrink-0"
+                    title="Set 1st weekday & total days (29-32)"
+                  >
+                    <Settings2 className="w-3 h-3" /> Grid
+                  </button>
+                )}
+              </div>
 
-            <div className="grid grid-cols-7">
-              {cells.map(({ idx, dayNum, isValid, weekday }) => {
-                if (!isValid) {
+              {/* Weekday Strip */}
+              <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+                {WEEKDAYS.map((w, i) => (
+                  <div
+                    key={w.short}
+                    className={`py-1.5 text-center border-r last:border-r-0 border-slate-200 ${
+                      i === 6 ? 'text-[#9f1239] bg-rose-50/70' : 'text-slate-700'
+                    }`}
+                  >
+                    <div className="text-[10px] font-bold leading-none">{w.short}</div>
+                    <div className="text-[10px] font-devanagari leading-tight">{w.np}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Month Date Cells */}
+              <div className="grid grid-cols-7">
+                {cells.map(({ idx, dayNum, isValid, weekday }) => {
+                  if (!isValid) {
+                    return (
+                      <div
+                        key={idx}
+                        className={`${
+                          layoutMode === 'poster' ? 'min-h-[76px]' : 'min-h-[108px]'
+                        } bg-slate-50/70 border-r border-b border-slate-200 last:border-r-0`}
+                      />
+                    );
+                  }
+                  const dayEvents = mEventsMap[dayNum] || [];
+                  const hasRed = weekday === 6 || dayEvents.some((e) => e.color === 'red');
+                  const primaryVisual = dayEvents.find((e) => e.customImageUrl || e.illustrationKey);
+
                   return (
                     <div
                       key={idx}
-                      className="min-h-[112px] bg-slate-50/60 border-r border-b border-slate-200 last:border-r-0"
-                    />
-                  );
-                }
-                const dayEvents = eventsByDay[dayNum] || [];
-                const hasRed = weekday === 6 || dayEvents.some((e) => e.color === 'red');
-                const primaryVisual = dayEvents.find((e) => e.customImageUrl || e.illustrationKey);
-
-                return (
-                  <div
-                    key={idx}
-                    onClick={() => isStaff && openAddEventForDay(dayNum)}
-                    className={`min-h-[118px] p-2 border-r border-b border-slate-200 flex flex-col gap-1 transition-colors ${
-                      hasRed ? 'bg-rose-50/40' : 'bg-white'
-                    } ${isStaff ? 'hover:bg-slate-50 cursor-pointer' : ''}`}
-                  >
-                    <div className="flex items-start justify-between gap-1">
-                      <span
-                        className={`text-sm font-bold tabular-nums leading-none ${
-                          hasRed ? 'text-[#9f1239]' : 'text-slate-900'
-                        }`}
-                      >
-                        {dayNum}
-                      </span>
-                      {isStaff && (
-                        <Plus className="w-3.5 h-3.5 text-slate-300 hover:text-[#0f2744] no-print shrink-0" />
-                      )}
-                    </div>
-
-                    {primaryVisual && (
-                      <div className="flex justify-center my-0.5">
-                        {primaryVisual.customImageUrl ? (
-                          <img
-                            src={primaryVisual.customImageUrl}
-                            alt={primaryVisual.title}
-                            className="w-11 h-11 object-cover rounded-md border border-slate-200"
-                          />
-                        ) : (
-                          <HumanActionIllustration
-                            illustrationKey={primaryVisual.illustrationKey}
-                            className="w-11 h-11"
-                          />
-                        )}
-                      </div>
-                    )}
-
-                    <div className="space-y-1 mt-auto">
-                      {dayEvents.map((ev) => {
-                        const st = COLOR_STYLES[ev.color] || COLOR_STYLES.navy;
-                        return (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditEvent(ev);
-                            }}
-                            className={`w-full text-left px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-tight truncate cursor-pointer ${st.bg} ${st.border} ${st.text}`}
-                            title={ev.title}
-                          >
-                            {ev.title}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Month Events Summary Table */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <h3 className="text-sm font-bold text-slate-900 mb-3">
-              Events in {BS_MONTHS[monthIndex]} ({monthEvents.length})
-            </h3>
-            {monthEvents.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No custom events added for this month yet. Click any date box above to add one.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {[...monthEvents]
-                  .sort((a, b) => a.day - b.day)
-                  .map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="flex items-start gap-3 p-3 border border-slate-200 rounded-lg"
+                      onClick={() => isStaff && openAddEventForDay(mIdx, dayNum)}
+                      className={`${
+                        layoutMode === 'poster' ? 'min-h-[76px] p-1' : 'min-h-[112px] p-2'
+                      } border-r border-b border-slate-200 flex flex-col gap-0.5 transition-colors ${
+                        hasRed ? 'bg-rose-50/45' : 'bg-white'
+                      } ${isStaff ? 'hover:bg-slate-50 cursor-pointer' : ''}`}
                     >
-                      <div className="w-11 h-11 shrink-0 flex items-center justify-center bg-slate-50 rounded-md border border-slate-200">
-                        {ev.customImageUrl ? (
-                          <img
-                            src={ev.customImageUrl}
-                            alt={ev.title}
-                            className="w-full h-full object-cover rounded-md"
-                          />
-                        ) : ev.illustrationKey ? (
-                          <HumanActionIllustration
-                            illustrationKey={ev.illustrationKey}
-                            className="w-9 h-9"
-                          />
-                        ) : (
-                          <span className="text-sm font-bold tabular-nums text-[#0f2744]">
-                            {ev.day}
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-900 truncate">{ev.title}</p>
-                        <p className="text-[11px] text-slate-500 capitalize">
-                          Day {ev.day} · {ev.eventType}
-                          {ev.meetingSubtype ? ` (${ev.meetingSubtype.toUpperCase()})` : ''}
-                        </p>
-                        {ev.notes && (
-                          <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">
-                            {ev.notes}
-                          </p>
-                        )}
-                      </div>
-                      {isStaff && (
-                        <button
-                          onClick={() => openEditEvent(ev)}
-                          className="p-1 text-slate-400 hover:text-[#0f2744] no-print cursor-pointer"
-                          title="Edit Event"
+                      <div className="flex items-start justify-between gap-0.5">
+                        <span
+                          className={`${
+                            layoutMode === 'poster' ? 'text-xs' : 'text-sm'
+                          } font-bold tabular-nums leading-none ${
+                            hasRed ? 'text-[#9f1239]' : 'text-slate-900'
+                          }`}
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
+                          {dayNum}
+                        </span>
+                        {isStaff && (
+                          <Plus className="w-3 h-3 text-slate-300 hover:text-[#0f2744] no-print shrink-0" />
+                        )}
+                      </div>
+
+                      {primaryVisual && (
+                        <div className="flex justify-center">
+                          {primaryVisual.customImageUrl ? (
+                            <img
+                              src={primaryVisual.customImageUrl}
+                              alt={primaryVisual.title}
+                              className={`${
+                                layoutMode === 'poster' ? 'w-7 h-7' : 'w-11 h-11'
+                              } object-cover rounded border border-slate-200`}
+                            />
+                          ) : (
+                            <HumanActionIllustration
+                              illustrationKey={primaryVisual.illustrationKey}
+                              className={layoutMode === 'poster' ? 'w-7 h-7' : 'w-11 h-11'}
+                            />
+                          )}
+                        </div>
                       )}
+
+                      <div className="space-y-0.5 mt-auto">
+                        {dayEvents.map((ev) => {
+                          const st = COLOR_STYLES[ev.color] || COLOR_STYLES.navy;
+                          return (
+                            <button
+                              key={ev.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditEvent(ev);
+                              }}
+                              className={`w-full text-left px-1 py-0.5 rounded border text-[9px] font-semibold leading-tight truncate cursor-pointer ${st.bg} ${st.border} ${st.text}`}
+                              title={`${BS_MONTHS[ev.monthIndex]} ${ev.day}: ${ev.title}`}
+                            >
+                              {ev.title}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  ))}
+                  );
+                })}
               </div>
-            )}
+            </section>
+          );
+        })}
+      </div>
+
+      {/* CONTINUOUS YEAR-LONG EVENTS SUMMARY (बैशाख – चैत) */}
+      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4 break-inside-avoid">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+          <div>
+            <h2 className="text-lg font-bold text-[#0f2744] font-devanagari">
+              वार्षिक कार्यक्रम तथा बिदा सूची (Full-Year Events Index · {yearEvents.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              All holidays, exams, meetings, and ECA activities across Baisakh–Chaitra in chronological order.
+            </p>
           </div>
         </div>
-      ) : (
-        /* Barshikotsav Day-by-Day Schedule Builder */
-        <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-bold text-[#0f2744] font-devanagari">
-                वार्षिकोत्सव (Barshikotsav) Day-by-Day Schedule
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                This schedule automatically embeds into 2-day advance Barshikotsav alerts in Module 14.
-              </p>
-            </div>
-            {isStaff && (
-              <button
-                onClick={openNewBarshikotsav}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#9f1239] hover:bg-[#881337] text-white rounded-lg no-print cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Add Schedule Day
-              </button>
-            )}
-          </div>
 
-          {barshikotsavDays.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-              <Sparkles className="w-8 h-8 text-amber-500 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-slate-800">
-                No Barshikotsav schedule days added yet
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Add Day 1 (पहिलो दिन), Day 2 (दोस्रो दिन), etc. with times, venue, and programmes.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {barshikotsavDays.map((d) => (
-                <div
-                  key={d.id}
-                  className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
-                >
-                  <div className="space-y-1.5 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="font-bold text-sm text-[#0f2744] font-devanagari">
-                        {d.dayLabel}
-                      </span>
-                      <span>·</span>
-                      <span className="tabular-nums font-medium text-slate-700">{d.dateBs}</span>
-                      <span>·</span>
-                      <span>{d.timeRange}</span>
-                      <span>·</span>
-                      <span>{d.venue}</span>
-                    </div>
-                    <p className="text-sm text-slate-700 whitespace-pre-line font-devanagari leading-relaxed">
-                      {d.programmes}
-                    </p>
-                  </div>
-                  {isStaff && (
-                    <div className="flex items-center gap-1.5 no-print shrink-0">
-                      <button
-                        onClick={() => openEditBarshikotsav(d)}
-                        className="p-2 text-slate-500 hover:text-[#0f2744] hover:bg-slate-100 rounded-lg cursor-pointer"
-                        title="Edit Day"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTargetB(d)}
-                        className="p-2 text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
-                        title="Delete Day"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+        {yearEvents.length === 0 ? (
+          <p className="text-xs text-slate-500 py-4 text-center">
+            No custom events added yet. Click any date box above to populate the annual Karya Patro.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs sm:text-sm border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-left text-xs text-slate-600">
+                  <th className="py-2 px-3 font-semibold">Date (BS)</th>
+                  <th className="py-2 px-3 font-semibold">Event / Programme</th>
+                  <th className="py-2 px-3 font-semibold">Type</th>
+                  <th className="py-2 px-3 font-semibold">Notes</th>
+                  {isStaff && <th className="py-2 px-3 text-right font-semibold no-print">Edit</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {yearEvents.map((ev) => {
+                  const st = COLOR_STYLES[ev.color] || COLOR_STYLES.navy;
+                  return (
+                    <tr key={ev.id} className="hover:bg-slate-50/70">
+                      <td className="py-2 px-3 font-semibold whitespace-nowrap tabular-nums text-slate-800">
+                        <span className={`inline-block w-2 h-2 rounded-full mr-1.5 ${st.dot}`} />
+                        {BS_MONTHS[ev.monthIndex].split(' ')[0]} {ev.day}
+                      </td>
+                      <td className="py-2 px-3 font-semibold text-slate-900">
+                        <div className="flex items-center gap-2">
+                          {ev.customImageUrl ? (
+                            <img
+                              src={ev.customImageUrl}
+                              alt=""
+                              className="w-6 h-6 rounded object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : ev.illustrationKey ? (
+                            <HumanActionIllustration
+                              illustrationKey={ev.illustrationKey}
+                              className="w-6 h-6 shrink-0"
+                            />
+                          ) : null}
+                          <span>{ev.title}</span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-xs text-slate-600 capitalize whitespace-nowrap">
+                        {ev.eventType}
+                        {ev.meetingSubtype ? ` (${ev.meetingSubtype.toUpperCase()})` : ''}
+                      </td>
+                      <td className="py-2 px-3 text-xs text-slate-600 max-w-xs truncate">
+                        {ev.notes || '—'}
+                      </td>
+                      {isStaff && (
+                        <td className="py-2 px-3 text-right no-print">
+                          <button
+                            type="button"
+                            onClick={() => openEditEvent(ev)}
+                            className="p-1 text-slate-400 hover:text-[#0f2744] cursor-pointer"
+                            title="Edit Event"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* INLINE BARSHIKOTSAV DAY-BY-DAY SCHEDULE (INSIDE SAME KARYA PATRO) */}
+      <section
+        id="karya-barshikotsav"
+        className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4 break-inside-avoid scroll-mt-20"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-200">
+          <div>
+            <h2 className="text-lg font-bold text-[#9f1239] font-devanagari flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-amber-500" />
+              वार्षिकोत्सव (Barshikotsav) Day-by-Day Schedule ({barshikotsavDays.length})
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Automatically embeds into 2-day advance Barshikotsav alerts in Module 14.
+            </p>
+          </div>
+          {isStaff && (
+            <button
+              type="button"
+              onClick={openNewBarshikotsav}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#9f1239] hover:bg-[#881337] text-white rounded-lg no-print cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add Schedule Day
+            </button>
           )}
+        </div>
+
+        {barshikotsavDays.length === 0 ? (
+          <p className="text-xs text-slate-500 py-6 text-center">
+            No Barshikotsav schedule days added yet. Click &ldquo;Add Schedule Day&rdquo; to include Day 1 (पहिलो दिन), Day 2 (दोस्रो दिन), etc.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {barshikotsavDays.map((d) => (
+              <div
+                key={d.id}
+                className="border border-slate-200 rounded-lg p-4 flex items-start justify-between gap-3 bg-amber-50/25"
+              >
+                <div className="space-y-1 flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+                    <span className="font-bold text-sm text-[#0f2744] font-devanagari">
+                      {d.dayLabel}
+                    </span>
+                    <span>·</span>
+                    <span className="tabular-nums font-medium">{d.dateBs}</span>
+                    <span>·</span>
+                    <span>{d.timeRange}</span>
+                    <span>·</span>
+                    <span>{d.venue}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-700 whitespace-pre-line font-devanagari leading-relaxed">
+                    {d.programmes}
+                  </p>
+                </div>
+                {isStaff && (
+                  <div className="flex items-center gap-1 no-print shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditBarshikotsav(d)}
+                      className="p-1.5 text-slate-500 hover:text-[#0f2744] hover:bg-white rounded-lg cursor-pointer"
+                      title="Edit Day"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTargetB(d)}
+                      className="p-1.5 text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                      title="Delete Day"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Per-Month Grid Setup Modal */}
+      {editingMonthCfgIdx !== null && (
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
+          <form
+            onSubmit={(e) => void handleSaveMonthConfig(e)}
+            className="w-full max-w-sm bg-white border border-slate-200 rounded-xl p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 font-devanagari">
+                  {BS_MONTHS[editingMonthCfgIdx]} Grid Setup
+                </h3>
+                <p className="text-xs text-slate-500">Academic Year {activeYearBs}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingMonthCfgIdx(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Starting Weekday (महिनाको १ गते)
+              </label>
+              <select
+                value={cfgStartWeekday}
+                onChange={(e) => setCfgStartWeekday(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                {WEEKDAYS.map((w, i) => (
+                  <option key={w.short} value={i}>
+                    {w.short} ({w.np})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Total Days (२९–३२ दिन)
+              </label>
+              <select
+                value={cfgTotalDays}
+                onChange={(e) => setCfgTotalDays(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white tabular-nums"
+              >
+                {[29, 30, 31, 32].map((d) => (
+                  <option key={d} value={d}>
+                    {d} Days
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingMonthCfgIdx(null)}
+                className="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingCfg}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-[#0f2744] hover:bg-[#16365c] text-white rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingCfg ? 'Saving...' : 'Save Grid'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
       {/* Event Add/Edit Modal */}
       {eventModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 overflow-y-auto no-print">
           <form
             onSubmit={(e) => void handleSaveEvent(e)}
             className="w-full max-w-2xl bg-white border border-slate-200 rounded-xl p-6 shadow-xl space-y-4 my-8"
@@ -831,7 +1026,7 @@ export function AcademicCalendarModule() {
                   {editingEventId ? 'Edit Calendar Event' : 'Add Calendar Event'}
                 </h3>
                 <p className="text-xs text-slate-500 font-devanagari">
-                  {BS_MONTHS[monthIndex]} · Day {selectedDay}, {activeYearBs}
+                  {BS_MONTHS[selectedMonthIdx]} · Day {selectedDay}, {activeYearBs}
                 </p>
               </div>
               <button
@@ -844,6 +1039,39 @@ export function AcademicCalendarModule() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Month (महिना)
+                </label>
+                <select
+                  value={selectedMonthIdx}
+                  disabled={!isStaff}
+                  onChange={(e) => setSelectedMonthIdx(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  {BS_MONTHS.map((m, i) => (
+                    <option key={m} value={i}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Day (गते)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={32}
+                  disabled={!isStaff}
+                  value={selectedDay}
+                  onChange={(e) => setSelectedDay(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+                />
+              </div>
+
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Event Title (शीर्षक) *
@@ -1053,7 +1281,7 @@ export function AcademicCalendarModule() {
 
       {/* Barshikotsav Modal */}
       {bModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
           <form
             onSubmit={(e) => void handleSaveBarshikotsav(e)}
             className="w-full max-w-lg bg-white border border-slate-200 rounded-xl p-6 shadow-xl space-y-4"
@@ -1164,7 +1392,7 @@ export function AcademicCalendarModule() {
 
       {/* Soft Delete Confirmations */}
       {deleteTargetEvent && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
           <div className="w-full max-w-sm bg-white rounded-xl p-6 shadow-xl space-y-4">
             <h3 className="text-base font-bold text-slate-900">Move Event to Trash?</h3>
             <p className="text-sm text-slate-600">
@@ -1189,7 +1417,7 @@ export function AcademicCalendarModule() {
       )}
 
       {deleteTargetB && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
           <div className="w-full max-w-sm bg-white rounded-xl p-6 shadow-xl space-y-4">
             <h3 className="text-base font-bold text-slate-900">Move Schedule Day to Trash?</h3>
             <p className="text-sm text-slate-600">
