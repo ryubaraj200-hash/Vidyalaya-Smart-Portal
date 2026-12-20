@@ -1,0 +1,519 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user role profile and assignment",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["developer", "head_teacher", "teacher", "smc", "pta", "parent"] },
+        "assignedClass": { "type": "string", "maxLength": 40 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "isVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "SchoolProfile": {
+      "title": "SchoolProfile",
+      "description": "Module 1 school profile, IEMIS, year settings, and infrastructure",
+      "type": "object",
+      "properties": {
+        "schoolNameNp": { "type": "string", "maxLength": 200 },
+        "schoolNameEn": { "type": "string", "maxLength": 200 },
+        "province": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "palika": { "type": "string", "maxLength": 120 },
+        "ward": { "type": "string", "maxLength": 20 },
+        "iemisCode": { "type": "string", "maxLength": 40 },
+        "schoolLevel": { "type": "string", "enum": ["Basic (ECD-5)", "Basic (ECD-8)", "Secondary (1-10)", "Secondary (1-12)"] },
+        "establishedYear": { "type": "string", "maxLength": 20 },
+        "headTeacherName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "motto": { "type": "string", "maxLength": 200 },
+        "logoDataUrl": { "type": "string", "maxLength": 250000 },
+        "currentYearBs": { "type": "string", "maxLength": 16 },
+        "academicYearBs": { "type": "string", "maxLength": 16 },
+        "fiscalYearBs": { "type": "string", "maxLength": 20 },
+        "infrastructure": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolNameNp", "schoolNameEn", "iemisCode", "currentYearBs", "academicYearBs", "fiscalYearBs", "createdAt", "updatedAt"]
+    },
+    "LetterRecord": {
+      "title": "LetterRecord",
+      "description": "Module 2 official letterhead correspondence and meeting minutes",
+      "type": "object",
+      "properties": {
+        "patraSankhya": { "type": "string", "maxLength": 40 },
+        "chalaniNo": { "type": "string", "maxLength": 40 },
+        "dateBs": { "type": "string", "maxLength": 30 },
+        "recipient": { "type": "string", "maxLength": 300 },
+        "subject": { "type": "string", "maxLength": 240 },
+        "body": { "type": "string", "maxLength": 15000 },
+        "templateType": { "type": "string", "enum": ["Notice", "Recommendation", "Meeting Minute", "General"] },
+        "fiscalYearBs": { "type": "string", "maxLength": 20 },
+        "isFinalized": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patraSankhya", "chalaniNo", "dateBs", "recipient", "subject", "body", "templateType", "isFinalized", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "SipSection": {
+      "title": "SipSection",
+      "description": "Module 3 SIP narrative sections compliant with Education Act 2028 & Regulations 2059",
+      "type": "object",
+      "properties": {
+        "sectionKey": { "type": "string", "maxLength": 40 },
+        "titleNp": { "type": "string", "maxLength": 200 },
+        "titleEn": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "orderIndex": { "type": "number" },
+        "isFinalized": { "type": "boolean" },
+        "academicYearBs": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionKey", "titleNp", "titleEn", "content", "orderIndex", "isFinalized", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "SipAction": {
+      "title": "SipAction",
+      "description": "Module 3 Annual Action Plan and Budget Table rows",
+      "type": "object",
+      "properties": {
+        "pillar": { "type": "string", "maxLength": 120 },
+        "activity": { "type": "string", "maxLength": 400 },
+        "indicator": { "type": "string", "maxLength": 240 },
+        "timeline": { "type": "string", "maxLength": 80 },
+        "responsible": { "type": "string", "maxLength": 120 },
+        "budgetNpr": { "type": "number" },
+        "fundingSource": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Planned", "In Progress", "Completed"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pillar", "activity", "indicator", "timeline", "responsible", "budgetNpr", "fundingSource", "status", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Module 4 3-way communication hub messages",
+      "type": "object",
+      "properties": {
+        "channelType": { "type": "string", "enum": ["teacher_teacher", "teacher_smc", "teacher_parent"] },
+        "roomId": { "type": "string", "maxLength": 160 },
+        "roomLabel": { "type": "string", "maxLength": 160 },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "maxLength": 40 },
+        "text": { "type": "string", "maxLength": 4000 },
+        "isEdited": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelType", "roomId", "senderUid", "senderName", "senderRole", "text", "isEdited", "createdAt", "updatedAt"]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "Module 4 in-app audio/video call log",
+      "type": "object",
+      "properties": {
+        "channelType": { "type": "string", "enum": ["teacher_teacher", "teacher_smc", "teacher_parent"] },
+        "roomId": { "type": "string", "maxLength": 160 },
+        "roomLabel": { "type": "string", "maxLength": 160 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "callerUid": { "type": "string", "maxLength": 128 },
+        "callerName": { "type": "string", "maxLength": 120 },
+        "durationSec": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelType", "roomId", "callType", "callerUid", "callerName", "durationSec", "status", "createdAt", "updatedAt"]
+    },
+    "GalleryPlate": {
+      "title": "GalleryPlate",
+      "description": "Module 5 photo/video gallery items and custom digital showcase plates",
+      "type": "object",
+      "properties": {
+        "albumName": { "type": "string", "maxLength": 140 },
+        "plateType": { "type": "string", "enum": ["photo", "video", "toppers", "donor", "achievement", "notice_plate", "custom"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "caption": { "type": "string", "maxLength": 1200 },
+        "mediaUrl": { "type": "string", "maxLength": 350000 },
+        "dateBs": { "type": "string", "maxLength": 30 },
+        "highlights": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["albumName", "plateType", "title", "caption", "mediaUrl", "dateBs", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "QuestionPaper": {
+      "title": "QuestionPaper",
+      "description": "Module 6 class-wise yearly question paper bank",
+      "type": "object",
+      "properties": {
+        "grade": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "academicYearBs": { "type": "string", "maxLength": 20 },
+        "term": { "type": "string", "enum": ["First Term", "Second Term", "Final Term"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "fullMarks": { "type": "number" },
+        "passMarks": { "type": "number" },
+        "contentText": { "type": "string", "maxLength": 30000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentDataUrl": { "type": "string", "maxLength": 350000 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["grade", "subject", "academicYearBs", "term", "title", "contentText", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "StaffRecord": {
+      "title": "StaffRecord",
+      "description": "Module 7 teacher and SMC/PTA directory with multi-select class/subject assignment",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["teacher", "smc", "pta"] },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "fullNameNp": { "type": "string", "maxLength": 140 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "caste": { "type": "string", "maxLength": 60 },
+        "mobile": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "designation": { "type": "string", "maxLength": 100 },
+        "level": { "type": "string", "maxLength": 80 },
+        "postType": { "type": "string", "maxLength": 60 },
+        "sheetrollNo": { "type": "string", "maxLength": 60 },
+        "licenseNo": { "type": "string", "maxLength": 60 },
+        "qualification": { "type": "string", "maxLength": 120 },
+        "tpdTraining": { "type": "string", "maxLength": 120 },
+        "assignedClassTeacher": { "type": "string", "maxLength": 40 },
+        "teachingClasses": { "type": "array" },
+        "teachingSubjects": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "fullName", "gender", "caste", "mobile", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "CustomSubject": {
+      "title": "CustomSubject",
+      "description": "Custom subjects added to the school curriculum list",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdBy", "visibility", "createdAt"]
+    },
+    "StudentDemographic": {
+      "title": "StudentDemographic",
+      "description": "Module 8 class-wise student demographics summary",
+      "type": "object",
+      "properties": {
+        "grade": { "type": "string", "maxLength": 40 },
+        "orderIndex": { "type": "number" },
+        "academicYearBs": { "type": "string", "maxLength": 20 },
+        "girls": { "type": "number" },
+        "boys": { "type": "number" },
+        "janajati": { "type": "number" },
+        "dalit": { "type": "number" },
+        "brahmin": { "type": "number" },
+        "chhetri": { "type": "number" },
+        "others": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["grade", "orderIndex", "girls", "boys", "janajati", "dalit", "brahmin", "chhetri", "others", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Individual student record for QR ID cards and monthly attendance register",
+      "type": "object",
+      "properties": {
+        "studentCode": { "type": "string", "maxLength": 60 },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "fullNameNp": { "type": "string", "maxLength": 140 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "rollNo": { "type": "number" },
+        "gender": { "type": "string", "enum": ["Girl", "Boy", "Other"] },
+        "caste": { "type": "string", "enum": ["Adibasi/Janajati", "Dalit", "Brahmin", "Chhetri", "Others"] },
+        "guardianName": { "type": "string", "maxLength": 140 },
+        "guardianMobile": { "type": "string", "maxLength": 40 },
+        "academicYearBs": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentCode", "fullName", "grade", "rollNo", "gender", "caste", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "AttendanceMonth": {
+      "title": "AttendanceMonth",
+      "description": "Module 9 class-wise individual student monthly attendance record (days 1-32)",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 140 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "yearBs": { "type": "string", "maxLength": 16 },
+        "monthBs": { "type": "string", "maxLength": 30 },
+        "days": { "type": "object" },
+        "lastScanTime": { "type": "string", "maxLength": 60 },
+        "isLocked": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "grade", "yearBs", "monthBs", "days", "isLocked", "createdBy", "visibility", "createdAt", "updatedAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Student leave request auto-routed to Class Teacher and synced to Attendance Register",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 140 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "yearBs": { "type": "string", "maxLength": 16 },
+        "monthBs": { "type": "string", "maxLength": 30 },
+        "dayNumber": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "requestedByUid": { "type": "string", "maxLength": 128 },
+        "requestedByName": { "type": "string", "maxLength": 120 },
+        "routedToTeacher": { "type": "string", "maxLength": 120 },
+        "visibility": { "type": "string", "enum": ["school"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "grade", "yearBs", "monthBs", "dayNumber", "reason", "status", "requestedByUid", "visibility", "createdAt", "updatedAt"]
+    },
+    "TrashItem": {
+      "title": "TrashItem",
+      "description": "Layer 1 soft-deleted record stored in Developer Trash Bin for one-click recovery",
+      "type": "object",
+      "properties": {
+        "originalCollection": { "type": "string", "maxLength": 60 },
+        "originalDocId": { "type": "string", "maxLength": 128 },
+        "moduleName": { "type": "string", "maxLength": 80 },
+        "recordLabel": { "type": "string", "maxLength": 240 },
+        "snapshotData": { "type": "object" },
+        "deletedByUid": { "type": "string", "maxLength": 128 },
+        "deletedByEmail": { "type": "string", "maxLength": 180 },
+        "deletedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["originalCollection", "originalDocId", "moduleName", "recordLabel", "snapshotData", "deletedByUid", "deletedByEmail", "deletedAt"]
+    },
+    "SignedLeaveApplication": {
+      "title": "SignedLeaveApplication",
+      "description": "Module 10 private teacher & student digital e-signed leave applications",
+      "type": "object",
+      "properties": {
+        "applicantType": { "type": "string", "enum": ["teacher", "student"] },
+        "leaveCategory": { "type": "string", "maxLength": 80 },
+        "applicantName": { "type": "string", "maxLength": 140 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "dateBs": { "type": "string", "maxLength": 40 },
+        "monthBs": { "type": "string", "maxLength": 40 },
+        "dayStart": { "type": "number" },
+        "dayEnd": { "type": "number" },
+        "daysCount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 1500 },
+        "applicantSignature": { "type": "string", "maxLength": 250000 },
+        "approverSignature": { "type": "string", "maxLength": 250000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
+      },
+      "required": ["applicantType", "leaveCategory", "applicantName", "dateBs", "monthBs", "reason", "applicantSignature", "status"]
+    },
+    "MarkSheetRecord": {
+      "title": "MarkSheetRecord",
+      "description": "Module 11 & 12 subject-teacher marks sheet (CAS / Theory+Practical) and result lock",
+      "type": "object",
+      "properties": {
+        "grade": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "academicYearBs": { "type": "string", "maxLength": 20 },
+        "term": { "type": "string", "enum": ["First Term", "Second Term", "Final Term"] },
+        "mode": { "type": "string", "enum": ["cas", "theory_practical"] },
+        "entries": { "type": "object" },
+        "assignedTeacherEmail": { "type": "string", "maxLength": 200 },
+        "isLocked": { "type": "boolean" }
+      },
+      "required": ["grade", "subject", "academicYearBs", "term", "mode", "entries", "isLocked"]
+    },
+    "CalendarMonthConfig": {
+      "title": "CalendarMonthConfig",
+      "description": "Module 13 customizable BS month layout",
+      "type": "object",
+      "properties": {
+        "monthIndex": { "type": "number" },
+        "monthName": { "type": "string", "maxLength": 60 },
+        "yearBs": { "type": "string", "maxLength": 20 },
+        "startWeekday": { "type": "number" },
+        "totalDays": { "type": "number" }
+      },
+      "required": ["monthIndex", "monthName", "yearBs", "startWeekday", "totalDays"]
+    },
+    "CalendarEventItem": {
+      "title": "CalendarEventItem",
+      "description": "Module 13/14 calendar date events with human-action illustrations",
+      "type": "object",
+      "properties": {
+        "monthIndex": { "type": "number" },
+        "day": { "type": "number" },
+        "yearBs": { "type": "string", "maxLength": 20 },
+        "title": { "type": "string", "maxLength": 180 },
+        "eventType": { "type": "string", "maxLength": 40 },
+        "meetingSubtype": { "type": "string", "maxLength": 20 },
+        "illustrationKey": { "type": "string", "maxLength": 60 },
+        "color": { "type": "string", "enum": ["red", "navy", "emerald", "amber"] }
+      },
+      "required": ["monthIndex", "day", "yearBs", "title", "eventType", "color"]
+    },
+    "BarshikotsavDay": {
+      "title": "BarshikotsavDay",
+      "description": "Module 13/14 Day-by-Day Barshikotsav schedule",
+      "type": "object",
+      "properties": {
+        "dayOrder": { "type": "number" },
+        "dayLabel": { "type": "string", "maxLength": 100 },
+        "dateBs": { "type": "string", "maxLength": 40 },
+        "timeRange": { "type": "string", "maxLength": 100 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "programmes": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["dayOrder", "dayLabel", "dateBs", "programmes"]
+    },
+    "SchoolActivity": {
+      "title": "SchoolActivity",
+      "description": "Module 15 school ECA and activity log",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "dateBs": { "type": "string", "maxLength": 40 },
+        "monthIndex": { "type": "number" },
+        "day": { "type": "number" },
+        "syncToCalendar": { "type": "boolean" }
+      },
+      "required": ["title", "category", "dateBs", "monthIndex", "day"]
+    },
+    "CustomTableRecord": {
+      "title": "CustomTableRecord",
+      "description": "Module 16 dynamic custom record builder tables",
+      "type": "object",
+      "properties": {
+        "tableTitle": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 600 },
+        "columns": { "type": "array" },
+        "rows": { "type": "array" }
+      },
+      "required": ["tableTitle", "columns", "rows"]
+    },
+    "MeetingMinuteRecord": {
+      "title": "MeetingMinuteRecord",
+      "description": "Module 17 Staff/SMC/PTA digital meeting minute registers with participant e-signatures",
+      "type": "object",
+      "properties": {
+        "bookType": { "type": "string", "enum": ["staff", "smc", "pta"] },
+        "meetingNo": { "type": "string", "maxLength": 40 },
+        "dateBs": { "type": "string", "maxLength": 40 },
+        "chairperson": { "type": "string", "maxLength": 140 },
+        "agendas": { "type": "string", "maxLength": 10000 },
+        "decisions": { "type": "string", "maxLength": 15000 },
+        "participants": { "type": "array" },
+        "isFinalized": { "type": "boolean" }
+      },
+      "required": ["bookType", "meetingNo", "dateBs", "chairperson", "isFinalized"]
+    },
+    "MinuteComment": {
+      "title": "MinuteComment",
+      "description": "Module 17 live online discussion comments per meeting minute",
+      "type": "object",
+      "properties": {
+        "minuteId": { "type": "string", "maxLength": 128 },
+        "bookType": { "type": "string", "enum": ["staff", "smc", "pta"] },
+        "text": { "type": "string", "maxLength": 3000 }
+      },
+      "required": ["minuteId", "bookType", "text"]
+    },
+    "DeveloperSupportConfig": {
+      "title": "DeveloperSupportConfig",
+      "description": "Module 18 developer-only eSewa QR code configuration",
+      "type": "object",
+      "properties": {
+        "qrDataUrl": { "type": "string", "maxLength": 300000 },
+        "esewaId": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 1500 }
+      },
+      "required": ["qrDataUrl", "esewaId", "displayName", "message"]
+    },
+    "SupportContribution": {
+      "title": "SupportContribution",
+      "description": "Module 18 supporter payment confirmations visible only to Developer",
+      "type": "object",
+      "properties": {
+        "supporterName": { "type": "string", "maxLength": 140 },
+        "schoolName": { "type": "string", "maxLength": 200 },
+        "amountNpr": { "type": "number" },
+        "transactionId": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["supporterName", "schoolName", "amountNpr", "transactionId"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User role profiles" },
+    "/schoolProfile/{profileId}": { "schema": { "$ref": "#/entities/SchoolProfile" }, "description": "Module 1 school profile" },
+    "/letters/{letterId}": { "schema": { "$ref": "#/entities/LetterRecord" }, "description": "Module 2 letterhead records" },
+    "/sipPlans/{sectionId}": { "schema": { "$ref": "#/entities/SipSection" }, "description": "Module 3 SIP sections" },
+    "/sipActions/{actionId}": { "schema": { "$ref": "#/entities/SipAction" }, "description": "Module 3 SIP budget rows" },
+    "/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Module 4 3-way chat messages" },
+    "/callLogs/{callId}": { "schema": { "$ref": "#/entities/CallRecord" }, "description": "Module 4 audio/video call logs" },
+    "/galleryPlates/{plateId}": { "schema": { "$ref": "#/entities/GalleryPlate" }, "description": "Module 5 gallery & custom showcase plates" },
+    "/questions/{questionId}": { "schema": { "$ref": "#/entities/QuestionPaper" }, "description": "Module 6 question bank" },
+    "/staff/{staffId}": { "schema": { "$ref": "#/entities/StaffRecord" }, "description": "Module 7 teachers & SMC/PTA records" },
+    "/customSubjects/{subjectId}": { "schema": { "$ref": "#/entities/CustomSubject" }, "description": "Module 7 custom subjects" },
+    "/studentDemographics/{demoId}": { "schema": { "$ref": "#/entities/StudentDemographic" }, "description": "Module 8 student demographics" },
+    "/students/{studentId}": { "schema": { "$ref": "#/entities/Student" }, "description": "Module 8/9 individual students" },
+    "/attendance/{attId}": { "schema": { "$ref": "#/entities/AttendanceMonth" }, "description": "Module 9 monthly individual register" },
+    "/leaveRequests/{leaveId}": { "schema": { "$ref": "#/entities/LeaveRequest" }, "description": "Routed student leave requests" },
+    "/signedLeaves/{leaveId}": { "schema": { "$ref": "#/entities/SignedLeaveApplication" }, "description": "Module 10 e-signed leave applications" },
+    "/markSheets/{sheetId}": { "schema": { "$ref": "#/entities/MarkSheetRecord" }, "description": "Module 11/12 marks sheets & parent results" },
+    "/calendarMonths/{monthDocId}": { "schema": { "$ref": "#/entities/CalendarMonthConfig" }, "description": "Module 13 BS month configurations" },
+    "/calendarEvents/{eventId}": { "schema": { "$ref": "#/entities/CalendarEventItem" }, "description": "Module 13/14 calendar events" },
+    "/barshikotsavDays/{dayId}": { "schema": { "$ref": "#/entities/BarshikotsavDay" }, "description": "Module 13/14 Barshikotsav schedule" },
+    "/activities/{actId}": { "schema": { "$ref": "#/entities/SchoolActivity" }, "description": "Module 15 ECA & school activities" },
+    "/customTables/{tableId}": { "schema": { "$ref": "#/entities/CustomTableRecord" }, "description": "Module 16 dynamic custom record builder" },
+    "/meetingMinutes/{minuteId}": { "schema": { "$ref": "#/entities/MeetingMinuteRecord" }, "description": "Module 17 digital minute registers" },
+    "/minuteComments/{commentId}": { "schema": { "$ref": "#/entities/MinuteComment" }, "description": "Module 17 live meeting agenda comments" },
+    "/developerSupportConfig/{cfgId}": { "schema": { "$ref": "#/entities/DeveloperSupportConfig" }, "description": "Module 18 developer eSewa QR config" },
+    "/supportContributions/{contribId}": { "schema": { "$ref": "#/entities/SupportContribution" }, "description": "Module 18 developer support confirmations" },
+    "/trashBin/{trashId}": { "schema": { "$ref": "#/entities/TrashItem" }, "description": "Layer 1 soft delete trash bin" }
+  }
+}

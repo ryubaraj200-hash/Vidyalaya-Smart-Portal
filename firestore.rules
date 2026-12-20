@@ -1,0 +1,1043 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isBootstrappedDevEmail() {
+      return isVerified() && (
+        request.auth.token.email == 'ryubaraj200@gmail.com' ||
+        request.auth.token.email == 'raiyubarj928@gmail.com'
+      );
+    }
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+    function hasUserDoc() {
+      return isVerified() && exists(userDocPath());
+    }
+    function myRole() {
+      return isBootstrappedDevEmail()
+        ? 'developer'
+        : (hasUserDoc() ? get(userDocPath()).data.role : 'guest');
+    }
+    function isDeveloper() {
+      return isBootstrappedDevEmail() || (hasUserDoc() && get(userDocPath()).data.role == 'developer');
+    }
+    function isAdminOrHead() {
+      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role == 'head_teacher');
+    }
+    function isStaff() {
+      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher']);
+    }
+    function isSchoolMember() {
+      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent']);
+    }
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+    function isNonNegNum(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // Startup connection validation
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // User Profiles (PII isolated to owner or Developer)
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'assignedClass', 'staffId', 'isVerified', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && isNonEmptyStr(d.email, 200)
+        && isNonEmptyStr(d.displayName, 120)
+        && d.role in ['developer', 'head_teacher', 'teacher', 'smc', 'pta', 'parent']
+        && (!('assignedClass' in d) || isStr(d.assignedClass, 40))
+        && (!('staffId' in d) || isStr(d.staffId, 128))
+        && (!('isVerified' in d) || d.isVerified is bool)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isDeveloper());
+      allow list: if isDeveloper() && existing().uid is string;
+      allow create: if isValidId(uid) && isVerified()
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedDevEmail() && incoming().role == 'developer') ||
+          (!isBootstrappedDevEmail() && incoming().role in ['teacher', 'parent'])
+        );
+      allow update: if isValidId(uid) && isVerified()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isDeveloper() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'assignedClass', 'staffId', 'isVerified', 'updatedAt'])) ||
+          (request.auth.uid == uid && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'assignedClass', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isDeveloper();
+    }
+
+    // Module 1: School Profile, IEMIS, Years & Infrastructure
+    function isValidSchoolProfile(d) {
+      return d.keys().hasAll(['schoolNameNp', 'schoolNameEn', 'iemisCode', 'currentYearBs', 'academicYearBs', 'fiscalYearBs', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'schoolNameNp', 'schoolNameEn', 'province', 'district', 'palika', 'ward',
+          'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
+          'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
+          'infrastructure', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyStr(d.schoolNameNp, 200)
+        && isNonEmptyStr(d.schoolNameEn, 200)
+        && isStr(d.iemisCode, 40)
+        && isNonEmptyStr(d.currentYearBs, 16)
+        && isNonEmptyStr(d.academicYearBs, 16)
+        && isNonEmptyStr(d.fiscalYearBs, 20)
+        && (!('province' in d) || isStr(d.province, 100))
+        && (!('district' in d) || isStr(d.district, 100))
+        && (!('palika' in d) || isStr(d.palika, 120))
+        && (!('ward' in d) || isStr(d.ward, 20))
+        && (!('schoolLevel' in d) || d.schoolLevel in ['Basic (ECD-5)', 'Basic (ECD-8)', 'Secondary (1-10)', 'Secondary (1-12)'])
+        && (!('establishedYear' in d) || isStr(d.establishedYear, 20))
+        && (!('headTeacherName' in d) || isStr(d.headTeacherName, 120))
+        && (!('phone' in d) || isStr(d.phone, 40))
+        && (!('email' in d) || isStr(d.email, 160))
+        && (!('motto' in d) || isStr(d.motto, 200))
+        && (!('logoDataUrl' in d) || isStr(d.logoDataUrl, 250000))
+        && (!('infrastructure' in d) || d.infrastructure is map)
+        && (!('updatedBy' in d) || isStr(d.updatedBy, 128))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /schoolProfile/{profileId} {
+      allow get: if isValidId(profileId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().iemisCode is string;
+      allow create: if isValidId(profileId) && isAdminOrHead()
+        && isValidSchoolProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(profileId) && isAdminOrHead()
+        && isValidSchoolProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'schoolNameNp', 'schoolNameEn', 'province', 'district', 'palika', 'ward',
+          'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
+          'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
+          'infrastructure', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(profileId) && isDeveloper();
+    }
+
+    // Module 2: Official Letterhead Records
+    function isValidLetter(d) {
+      return d.keys().hasAll(['patraSankhya', 'chalaniNo', 'dateBs', 'recipient', 'subject', 'body', 'templateType', 'isFinalized', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['patraSankhya', 'chalaniNo', 'dateBs', 'recipient', 'subject', 'body', 'templateType', 'fiscalYearBs', 'isFinalized', 'createdBy', 'createdByName', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.patraSankhya, 40)
+        && isNonEmptyStr(d.chalaniNo, 40)
+        && isNonEmptyStr(d.dateBs, 30)
+        && isNonEmptyStr(d.recipient, 300)
+        && isNonEmptyStr(d.subject, 240)
+        && isStr(d.body, 15000)
+        && d.templateType in ['Notice', 'Recommendation', 'Meeting Minute', 'General']
+        && (!('fiscalYearBs' in d) || isStr(d.fiscalYearBs, 20))
+        && d.isFinalized is bool
+        && isValidId(d.createdBy)
+        && (!('createdByName' in d) || isStr(d.createdByName, 120))
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /letters/{letterId} {
+      allow get: if isValidId(letterId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(letterId) && isStaff()
+        && isValidLetter(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(letterId) && isStaff()
+        && isValidLetter(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDeveloper() ||
+          (existing().isFinalized == false && incoming().diff(existing()).affectedKeys().hasOnly(['patraSankhya', 'chalaniNo', 'dateBs', 'recipient', 'subject', 'body', 'templateType', 'fiscalYearBs', 'isFinalized', 'updatedAt']))
+        );
+      allow delete: if isValidId(letterId) && (isDeveloper() || (isStaff() && existing().isFinalized == false));
+    }
+
+    // Module 3: SIP Sections
+    function isValidSipSection(d) {
+      return d.keys().hasAll(['sectionKey', 'titleNp', 'titleEn', 'content', 'orderIndex', 'isFinalized', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['sectionKey', 'titleNp', 'titleEn', 'content', 'orderIndex', 'isFinalized', 'academicYearBs', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.sectionKey, 40)
+        && isNonEmptyStr(d.titleNp, 200)
+        && isNonEmptyStr(d.titleEn, 200)
+        && isStr(d.content, 20000)
+        && isNonNegNum(d.orderIndex, 100)
+        && d.isFinalized is bool
+        && (!('academicYearBs' in d) || isStr(d.academicYearBs, 20))
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /sipPlans/{sectionId} {
+      allow get: if isValidId(sectionId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(sectionId) && isStaff()
+        && isValidSipSection(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sectionId) && isStaff()
+        && isValidSipSection(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDeveloper() ||
+          (existing().isFinalized == false && incoming().diff(existing()).affectedKeys().hasOnly(['titleNp', 'titleEn', 'content', 'orderIndex', 'isFinalized', 'academicYearBs', 'updatedAt']))
+        );
+      allow delete: if isValidId(sectionId) && (isDeveloper() || (isStaff() && existing().isFinalized == false));
+    }
+
+    // Module 3: SIP Annual Action Plan & Budget Rows
+    function isValidSipAction(d) {
+      return d.keys().hasAll(['pillar', 'activity', 'indicator', 'timeline', 'responsible', 'budgetNpr', 'fundingSource', 'status', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['pillar', 'activity', 'indicator', 'timeline', 'responsible', 'budgetNpr', 'fundingSource', 'status', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.pillar, 120)
+        && isNonEmptyStr(d.activity, 400)
+        && isNonEmptyStr(d.indicator, 240)
+        && isNonEmptyStr(d.timeline, 80)
+        && isNonEmptyStr(d.responsible, 120)
+        && isNonNegNum(d.budgetNpr, 100000000)
+        && isNonEmptyStr(d.fundingSource, 120)
+        && d.status in ['Planned', 'In Progress', 'Completed']
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /sipActions/{actionId} {
+      allow get: if isValidId(actionId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(actionId) && isStaff()
+        && isValidSipAction(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(actionId) && isStaff()
+        && isValidSipAction(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['pillar', 'activity', 'indicator', 'timeline', 'responsible', 'budgetNpr', 'fundingSource', 'status', 'updatedAt']);
+      allow delete: if isValidId(actionId) && isStaff();
+    }
+
+    // Module 4: 3-Way Strictly Separated Chat Messages
+    function canAccessChannel(channelType) {
+      return isDeveloper()
+        || (channelType == 'teacher_teacher' && myRole() in ['head_teacher', 'teacher'])
+        || (channelType == 'teacher_smc' && myRole() in ['head_teacher', 'teacher', 'smc'])
+        || (channelType == 'teacher_parent' && myRole() in ['head_teacher', 'teacher', 'parent']);
+    }
+    function isValidChatMessage(d) {
+      return d.keys().hasAll(['channelType', 'roomId', 'senderUid', 'senderName', 'senderRole', 'text', 'isEdited', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['channelType', 'roomId', 'roomLabel', 'senderUid', 'senderName', 'senderRole', 'text', 'isEdited', 'createdAt', 'updatedAt'])
+        && d.channelType in ['teacher_teacher', 'teacher_smc', 'teacher_parent']
+        && isNonEmptyStr(d.roomId, 160)
+        && (!('roomLabel' in d) || isStr(d.roomLabel, 160))
+        && isValidId(d.senderUid)
+        && isNonEmptyStr(d.senderName, 120)
+        && isNonEmptyStr(d.senderRole, 40)
+        && isNonEmptyStr(d.text, 4000)
+        && d.isEdited is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && isVerified() && canAccessChannel(existing().channelType);
+      allow list: if isVerified() && canAccessChannel(existing().channelType);
+      allow create: if isValidId(messageId) && isVerified()
+        && isValidChatMessage(incoming())
+        && canAccessChannel(incoming().channelType)
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(messageId) && isVerified()
+        && isValidChatMessage(incoming())
+        && incoming().senderUid == existing().senderUid
+        && incoming().channelType == existing().channelType
+        && incoming().roomId == existing().roomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isDeveloper() || existing().senderUid == request.auth.uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'isEdited', 'updatedAt']);
+      allow delete: if isValidId(messageId) && isVerified() && (isDeveloper() || existing().senderUid == request.auth.uid);
+    }
+
+    // Module 4: Call Logs
+    function isValidCallLog(d) {
+      return d.keys().hasAll(['channelType', 'roomId', 'callType', 'callerUid', 'callerName', 'durationSec', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['channelType', 'roomId', 'roomLabel', 'callType', 'callerUid', 'callerName', 'durationSec', 'status', 'createdAt', 'updatedAt'])
+        && d.channelType in ['teacher_teacher', 'teacher_smc', 'teacher_parent']
+        && isNonEmptyStr(d.roomId, 160)
+        && (!('roomLabel' in d) || isStr(d.roomLabel, 160))
+        && d.callType in ['audio', 'video']
+        && isValidId(d.callerUid)
+        && isNonEmptyStr(d.callerName, 120)
+        && isNonNegNum(d.durationSec, 86400)
+        && d.status in ['active', 'ended']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /callLogs/{callId} {
+      allow get: if isValidId(callId) && isVerified() && canAccessChannel(existing().channelType);
+      allow list: if isVerified() && canAccessChannel(existing().channelType);
+      allow create: if isValidId(callId) && isVerified()
+        && isValidCallLog(incoming())
+        && canAccessChannel(incoming().channelType)
+        && incoming().callerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(callId) && isVerified()
+        && isValidCallLog(incoming())
+        && incoming().callerUid == existing().callerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isDeveloper() || existing().callerUid == request.auth.uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['durationSec', 'status', 'updatedAt']);
+      allow delete: if isValidId(callId) && isDeveloper();
+    }
+
+    // Module 5: Gallery & Showcase Plates
+    function isValidGalleryPlate(d) {
+      return d.keys().hasAll(['albumName', 'plateType', 'title', 'caption', 'mediaUrl', 'dateBs', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['albumName', 'plateType', 'title', 'caption', 'mediaUrl', 'dateBs', 'highlights', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.albumName, 140)
+        && d.plateType in ['photo', 'video', 'toppers', 'donor', 'achievement', 'notice_plate', 'custom']
+        && isNonEmptyStr(d.title, 180)
+        && isStr(d.caption, 1200)
+        && isStr(d.mediaUrl, 350000)
+        && isNonEmptyStr(d.dateBs, 30)
+        && (!('highlights' in d) || isStr(d.highlights, 2000))
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /galleryPlates/{plateId} {
+      allow get: if isValidId(plateId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(plateId) && isStaff()
+        && isValidGalleryPlate(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(plateId) && isStaff()
+        && isValidGalleryPlate(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['albumName', 'plateType', 'title', 'caption', 'mediaUrl', 'dateBs', 'highlights', 'updatedAt']);
+      allow delete: if isValidId(plateId) && isStaff();
+    }
+
+    // Module 6: Question Bank
+    function isValidQuestion(d) {
+      return d.keys().hasAll(['grade', 'subject', 'academicYearBs', 'term', 'title', 'contentText', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['grade', 'subject', 'academicYearBs', 'term', 'title', 'fullMarks', 'passMarks', 'contentText', 'attachmentName', 'attachmentDataUrl', 'teacherName', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.grade, 40)
+        && isNonEmptyStr(d.subject, 80)
+        && isNonEmptyStr(d.academicYearBs, 20)
+        && d.term in ['First Term', 'Second Term', 'Final Term']
+        && isNonEmptyStr(d.title, 200)
+        && (!('fullMarks' in d) || isNonNegNum(d.fullMarks, 500))
+        && (!('passMarks' in d) || isNonNegNum(d.passMarks, 500))
+        && isStr(d.contentText, 30000)
+        && (!('attachmentName' in d) || isStr(d.attachmentName, 200))
+        && (!('attachmentDataUrl' in d) || isStr(d.attachmentDataUrl, 350000))
+        && (!('teacherName' in d) || isStr(d.teacherName, 120))
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(questionId) && isStaff()
+        && isValidQuestion(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(questionId) && isStaff()
+        && isValidQuestion(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['grade', 'subject', 'academicYearBs', 'term', 'title', 'fullMarks', 'passMarks', 'contentText', 'attachmentName', 'attachmentDataUrl', 'teacherName', 'updatedAt']);
+      allow delete: if isValidId(questionId) && isStaff();
+    }
+
+    // Module 7: Staff & SMC/PTA Directory
+    function isValidStaff(d) {
+      return d.keys().hasAll(['category', 'fullName', 'gender', 'caste', 'mobile', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'category', 'fullName', 'fullNameNp', 'gender', 'caste', 'mobile', 'email',
+          'designation', 'level', 'postType', 'sheetrollNo', 'licenseNo', 'qualification',
+          'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects',
+          'createdBy', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && d.category in ['teacher', 'smc', 'pta']
+        && isNonEmptyStr(d.fullName, 140)
+        && (!('fullNameNp' in d) || isStr(d.fullNameNp, 140))
+        && d.gender in ['Male', 'Female', 'Other']
+        && isNonEmptyStr(d.caste, 60)
+        && isStr(d.mobile, 40)
+        && (!('email' in d) || isStr(d.email, 160))
+        && (!('designation' in d) || isStr(d.designation, 100))
+        && (!('level' in d) || isStr(d.level, 80))
+        && (!('postType' in d) || isStr(d.postType, 60))
+        && (!('sheetrollNo' in d) || isStr(d.sheetrollNo, 60))
+        && (!('licenseNo' in d) || isStr(d.licenseNo, 60))
+        && (!('qualification' in d) || isStr(d.qualification, 120))
+        && (!('tpdTraining' in d) || isStr(d.tpdTraining, 120))
+        && (!('assignedClassTeacher' in d) || isStr(d.assignedClassTeacher, 40))
+        && (!('teachingClasses' in d) || isValidStringList(d.teachingClasses, 20))
+        && (!('teachingSubjects' in d) || isValidStringList(d.teachingSubjects, 30))
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(staffId) && isStaff()
+        && isValidStaff(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId) && isStaff()
+        && isValidStaff(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'fullName', 'fullNameNp', 'gender', 'caste', 'mobile', 'email',
+          'designation', 'level', 'postType', 'sheetrollNo', 'licenseNo', 'qualification',
+          'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects', 'updatedAt'
+        ]);
+      allow delete: if isValidId(staffId) && isStaff();
+    }
+
+    // Custom Subjects
+    function isValidCustomSubject(d) {
+      return d.keys().hasAll(['name', 'createdBy', 'visibility', 'createdAt'])
+        && d.keys().hasOnly(['name', 'createdBy', 'visibility', 'createdAt'])
+        && isNonEmptyStr(d.name, 80)
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp;
+    }
+    match /customSubjects/{subjectId} {
+      allow get: if isValidId(subjectId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(subjectId) && isStaff()
+        && isValidCustomSubject(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(subjectId) && isStaff();
+    }
+
+    // Module 8: Student Demographics
+    function isValidDemographic(d) {
+      return d.keys().hasAll(['grade', 'orderIndex', 'girls', 'boys', 'janajati', 'dalit', 'brahmin', 'chhetri', 'others', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['grade', 'orderIndex', 'academicYearBs', 'girls', 'boys', 'janajati', 'dalit', 'brahmin', 'chhetri', 'others', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.grade, 40)
+        && isNonNegNum(d.orderIndex, 30)
+        && (!('academicYearBs' in d) || isStr(d.academicYearBs, 20))
+        && isNonNegNum(d.girls, 2000)
+        && isNonNegNum(d.boys, 2000)
+        && isNonNegNum(d.janajati, 2000)
+        && isNonNegNum(d.dalit, 2000)
+        && isNonNegNum(d.brahmin, 2000)
+        && isNonNegNum(d.chhetri, 2000)
+        && isNonNegNum(d.others, 2000)
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /studentDemographics/{demoId} {
+      allow get: if isValidId(demoId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(demoId) && isStaff()
+        && isValidDemographic(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(demoId) && isStaff()
+        && isValidDemographic(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['grade', 'orderIndex', 'academicYearBs', 'girls', 'boys', 'janajati', 'dalit', 'brahmin', 'chhetri', 'others', 'updatedAt']);
+      allow delete: if isValidId(demoId) && isStaff();
+    }
+
+    // Module 8/9: Individual Students
+    function isValidStudent(d) {
+      return d.keys().hasAll(['studentCode', 'fullName', 'grade', 'rollNo', 'gender', 'caste', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'academicYearBs', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.studentCode, 60)
+        && isNonEmptyStr(d.fullName, 140)
+        && (!('fullNameNp' in d) || isStr(d.fullNameNp, 140))
+        && isNonEmptyStr(d.grade, 40)
+        && isNonNegNum(d.rollNo, 500)
+        && d.gender in ['Girl', 'Boy', 'Other']
+        && d.caste in ['Adibasi/Janajati', 'Dalit', 'Brahmin', 'Chhetri', 'Others']
+        && (!('guardianName' in d) || isStr(d.guardianName, 140))
+        && (!('guardianMobile' in d) || isStr(d.guardianMobile, 40))
+        && (!('academicYearBs' in d) || isStr(d.academicYearBs, 20))
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(studentId) && isStaff()
+        && isValidStudent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(studentId) && isStaff()
+        && isValidStudent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'academicYearBs', 'updatedAt']);
+      allow delete: if isValidId(studentId) && isStaff();
+    }
+
+    // Module 9: Monthly Attendance Register
+    function isValidAttendance(d) {
+      return d.keys().hasAll(['studentId', 'grade', 'yearBs', 'monthBs', 'days', 'isLocked', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['studentId', 'studentName', 'grade', 'yearBs', 'monthBs', 'days', 'lastScanTime', 'isLocked', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidId(d.studentId)
+        && (!('studentName' in d) || isStr(d.studentName, 140))
+        && isNonEmptyStr(d.grade, 40)
+        && isNonEmptyStr(d.yearBs, 16)
+        && isNonEmptyStr(d.monthBs, 30)
+        && d.days is map
+        && d.days.size() <= 32
+        && (!('lastScanTime' in d) || isStr(d.lastScanTime, 60))
+        && d.isLocked is bool
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /attendance/{attId} {
+      allow get: if isValidId(attId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(attId) && isStaff()
+        && isValidAttendance(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(attId) && isStaff()
+        && isValidAttendance(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDeveloper() ||
+          (existing().isLocked == false && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'days', 'lastScanTime', 'isLocked', 'updatedAt']))
+        );
+      allow delete: if isValidId(attId) && isDeveloper();
+    }
+
+    // Routed Student Leave Requests (Parent -> Class Teacher -> Register "L")
+    function isValidLeaveRequest(d) {
+      return d.keys().hasAll(['studentId', 'studentName', 'grade', 'yearBs', 'monthBs', 'dayNumber', 'reason', 'status', 'requestedByUid', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['studentId', 'studentName', 'grade', 'yearBs', 'monthBs', 'dayNumber', 'reason', 'status', 'requestedByUid', 'requestedByName', 'routedToTeacher', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidId(d.studentId)
+        && isNonEmptyStr(d.studentName, 140)
+        && isNonEmptyStr(d.grade, 40)
+        && isNonEmptyStr(d.yearBs, 16)
+        && isNonEmptyStr(d.monthBs, 30)
+        && isNonNegNum(d.dayNumber, 32)
+        && isNonEmptyStr(d.reason, 500)
+        && d.status in ['pending', 'approved', 'rejected']
+        && isValidId(d.requestedByUid)
+        && (!('requestedByName' in d) || isStr(d.requestedByName, 120))
+        && (!('routedToTeacher' in d) || isStr(d.routedToTeacher, 120))
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /leaveRequests/{leaveId} {
+      allow get: if isValidId(leaveId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(leaveId) && isSchoolMember()
+        && isValidLeaveRequest(incoming())
+        && incoming().requestedByUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(leaveId) && isStaff()
+        && isValidLeaveRequest(incoming())
+        && incoming().requestedByUid == existing().requestedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'routedToTeacher', 'updatedAt']);
+      allow delete: if isValidId(leaveId) && (isDeveloper() || existing().requestedByUid == request.auth.uid);
+    }
+
+    // Layer 1 Safe Developer Protection: Trash Bin (Soft Delete & Restore)
+    function isValidTrashItem(d) {
+      return d.keys().hasAll(['originalCollection', 'originalDocId', 'moduleName', 'recordLabel', 'snapshotData', 'deletedByUid', 'deletedByEmail', 'deletedAt'])
+        && d.keys().hasOnly(['originalCollection', 'originalDocId', 'moduleName', 'recordLabel', 'snapshotData', 'deletedByUid', 'deletedByEmail', 'deletedAt'])
+        && d.originalCollection in [
+          'letters', 'sipPlans', 'sipActions', 'messages', 'galleryPlates',
+          'questions', 'staff', 'customSubjects', 'studentDemographics',
+          'students', 'attendance', 'leaveRequests', 'signedLeaves',
+          'markSheets', 'calendarEvents', 'barshikotsavDays', 'activities',
+          'customTables', 'meetingMinutes', 'minuteComments'
+        ]
+        && isValidId(d.originalDocId)
+        && isNonEmptyStr(d.moduleName, 80)
+        && isNonEmptyStr(d.recordLabel, 240)
+        && d.snapshotData is map
+        && isValidId(d.deletedByUid)
+        && isNonEmptyStr(d.deletedByEmail, 180)
+        && d.deletedAt is timestamp;
+    }
+    match /trashBin/{trashId} {
+      allow get: if isValidId(trashId) && isDeveloper();
+      allow list: if isDeveloper() && existing().deletedByUid is string;
+      allow create: if isValidId(trashId) && isStaff()
+        && isValidTrashItem(incoming())
+        && incoming().deletedByUid == request.auth.uid
+        && incoming().deletedByEmail == request.auth.token.email
+        && incoming().deletedAt == request.time;
+      allow delete: if isValidId(trashId) && isDeveloper();
+    }
+
+    // Module 10: Private Online Leave Management with Digital E-Signatures
+    function isValidSignedLeave(d) {
+      return d.keys().hasAll(['applicantType', 'leaveCategory', 'applicantName', 'dateBs', 'monthBs', 'dayStart', 'dayEnd', 'daysCount', 'reason', 'applicantSignature', 'applicantSignedAt', 'routedToName', 'status', 'submittedByUid', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'applicantType', 'leaveCategory', 'applicantName', 'applicantRoleLabel',
+          'studentId', 'grade', 'rollNo', 'dateBs', 'monthBs', 'dayStart', 'dayEnd',
+          'daysCount', 'reason', 'applicantSignature', 'applicantSignedAt',
+          'approverSignature', 'approverName', 'approverSignedAt', 'routedToName',
+          'status', 'submittedByUid', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && d.applicantType in ['teacher', 'student']
+        && isNonEmptyStr(d.leaveCategory, 80)
+        && isNonEmptyStr(d.applicantName, 140)
+        && (!('applicantRoleLabel' in d) || isStr(d.applicantRoleLabel, 100))
+        && (!('studentId' in d) || isStr(d.studentId, 128))
+        && (!('grade' in d) || isStr(d.grade, 40))
+        && (!('rollNo' in d) || isNonNegNum(d.rollNo, 500))
+        && isNonEmptyStr(d.dateBs, 40)
+        && isNonEmptyStr(d.monthBs, 40)
+        && isNonNegNum(d.dayStart, 32)
+        && isNonNegNum(d.dayEnd, 32)
+        && isNonNegNum(d.daysCount, 365)
+        && isNonEmptyStr(d.reason, 1500)
+        && isStr(d.applicantSignature, 250000)
+        && isNonEmptyStr(d.applicantSignedAt, 80)
+        && (!('approverSignature' in d) || isStr(d.approverSignature, 250000))
+        && (!('approverName' in d) || isStr(d.approverName, 140))
+        && (!('approverSignedAt' in d) || isStr(d.approverSignedAt, 80))
+        && isNonEmptyStr(d.routedToName, 140)
+        && d.status in ['pending', 'approved', 'rejected']
+        && isValidId(d.submittedByUid)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /signedLeaves/{leaveId} {
+      allow get: if isValidId(leaveId) && (isStaff() || (isSchoolMember() && existing().submittedByUid == request.auth.uid));
+      allow list: if isStaff() || (isSchoolMember() && existing().submittedByUid == request.auth.uid);
+      allow create: if isValidId(leaveId) && isSchoolMember()
+        && isValidSignedLeave(incoming())
+        && incoming().submittedByUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(leaveId) && isStaff()
+        && isValidSignedLeave(incoming())
+        && incoming().submittedByUid == existing().submittedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDeveloper() ||
+          (existing().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approverSignature', 'approverName', 'approverSignedAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(leaveId) && (isDeveloper() || existing().submittedByUid == request.auth.uid);
+    }
+
+    // Module 11 & 12: Online Marks Entry & Read-Only Parent Result Portal
+    function isValidMarkSheet(d) {
+      return d.keys().hasAll(['grade', 'subject', 'academicYearBs', 'term', 'mode', 'entries', 'assignedTeacherUid', 'assignedTeacherEmail', 'assignedTeacherName', 'isLocked', 'visibility', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['grade', 'subject', 'academicYearBs', 'term', 'mode', 'entries', 'assignedTeacherUid', 'assignedTeacherEmail', 'assignedTeacherName', 'isLocked', 'visibility', 'createdBy', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.grade, 40)
+        && isNonEmptyStr(d.subject, 100)
+        && isNonEmptyStr(d.academicYearBs, 20)
+        && d.term in ['First Term', 'Second Term', 'Final Term']
+        && d.mode in ['cas', 'theory_practical']
+        && d.entries is map
+        && d.entries.size() <= 150
+        && isStr(d.assignedTeacherUid, 128)
+        && isStr(d.assignedTeacherEmail, 200)
+        && isStr(d.assignedTeacherName, 140)
+        && d.isLocked is bool
+        && d.visibility == 'school'
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /markSheets/{sheetId} {
+      allow get: if isValidId(sheetId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(sheetId) && isStaff()
+        && isValidMarkSheet(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sheetId) && isStaff()
+        && isValidMarkSheet(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDeveloper() ||
+          (existing().isLocked == false
+            && (existing().assignedTeacherUid == request.auth.uid || existing().assignedTeacherEmail == request.auth.token.email || isAdminOrHead())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'isLocked', 'assignedTeacherUid', 'assignedTeacherEmail', 'assignedTeacherName', 'updatedAt']))
+        );
+      allow delete: if isValidId(sheetId) && (isDeveloper() || (isAdminOrHead() && existing().isLocked == false));
+    }
+
+    // Module 13: Customizable Annual Academic Calendar Months
+    function isValidCalendarMonth(d) {
+      return d.keys().hasAll(['monthIndex', 'monthName', 'yearBs', 'startWeekday', 'totalDays', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['monthIndex', 'monthName', 'yearBs', 'startWeekday', 'totalDays', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isNonNegNum(d.monthIndex, 11)
+        && isNonEmptyStr(d.monthName, 60)
+        && isNonEmptyStr(d.yearBs, 20)
+        && isNonNegNum(d.startWeekday, 6)
+        && (d.totalDays is int && d.totalDays >= 29 && d.totalDays <= 32)
+        && d.visibility == 'school'
+        && (!('updatedBy' in d) || isStr(d.updatedBy, 128))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /calendarMonths/{monthDocId} {
+      allow get: if isValidId(monthDocId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(monthDocId) && isStaff()
+        && isValidCalendarMonth(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(monthDocId) && isStaff()
+        && isValidCalendarMonth(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['startWeekday', 'totalDays', 'monthName', 'yearBs', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(monthDocId) && isDeveloper();
+    }
+
+    // Module 13/14/15: Calendar Events
+    function isValidCalendarEvent(d) {
+      return d.keys().hasAll(['monthIndex', 'day', 'yearBs', 'title', 'eventType', 'color', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['monthIndex', 'day', 'yearBs', 'title', 'eventType', 'meetingSubtype', 'illustrationKey', 'customImageUrl', 'color', 'notes', 'sourceActivityId', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonNegNum(d.monthIndex, 11)
+        && (d.day is int && d.day >= 1 && d.day <= 32)
+        && isNonEmptyStr(d.yearBs, 20)
+        && isNonEmptyStr(d.title, 180)
+        && d.eventType in ['holiday', 'exam', 'meeting', 'programme', 'activity', 'festival', 'custom']
+        && (!('meetingSubtype' in d) || d.meetingSubtype in ['staff', 'smc', 'pta', ''])
+        && (!('illustrationKey' in d) || isStr(d.illustrationKey, 60))
+        && (!('customImageUrl' in d) || isStr(d.customImageUrl, 250000))
+        && d.color in ['red', 'navy', 'emerald', 'amber']
+        && (!('notes' in d) || isStr(d.notes, 2000))
+        && (!('sourceActivityId' in d) || isStr(d.sourceActivityId, 128))
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /calendarEvents/{eventId} {
+      allow get: if isValidId(eventId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(eventId) && isStaff()
+        && isValidCalendarEvent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) && isStaff()
+        && isValidCalendarEvent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['monthIndex', 'day', 'yearBs', 'title', 'eventType', 'meetingSubtype', 'illustrationKey', 'customImageUrl', 'color', 'notes', 'sourceActivityId', 'updatedAt']);
+      allow delete: if isValidId(eventId) && isStaff();
+    }
+
+    // Module 13/14: Barshikotsav Day-by-Day Schedule
+    function isValidBarshikotsavDay(d) {
+      return d.keys().hasAll(['dayOrder', 'dayLabel', 'dateBs', 'timeRange', 'venue', 'programmes', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['dayOrder', 'dayLabel', 'dateBs', 'timeRange', 'venue', 'programmes', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonNegNum(d.dayOrder, 50)
+        && isNonEmptyStr(d.dayLabel, 100)
+        && isNonEmptyStr(d.dateBs, 40)
+        && isStr(d.timeRange, 100)
+        && isStr(d.venue, 160)
+        && isNonEmptyStr(d.programmes, 4000)
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /barshikotsavDays/{dayId} {
+      allow get: if isValidId(dayId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(dayId) && isStaff()
+        && isValidBarshikotsavDay(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(dayId) && isStaff()
+        && isValidBarshikotsavDay(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dayOrder', 'dayLabel', 'dateBs', 'timeRange', 'venue', 'programmes', 'updatedAt']);
+      allow delete: if isValidId(dayId) && isStaff();
+    }
+
+    // Module 15: Other School Activities & ECA Log
+    function isValidActivity(d) {
+      return d.keys().hasAll(['title', 'category', 'dateBs', 'monthIndex', 'day', 'venue', 'coordinator', 'participants', 'outcome', 'syncToCalendar', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['title', 'category', 'dateBs', 'monthIndex', 'day', 'venue', 'coordinator', 'participants', 'outcome', 'illustrationKey', 'attachmentName', 'attachmentUrl', 'syncToCalendar', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.title, 200)
+        && isNonEmptyStr(d.category, 100)
+        && isNonEmptyStr(d.dateBs, 40)
+        && isNonNegNum(d.monthIndex, 11)
+        && (d.day is int && d.day >= 1 && d.day <= 32)
+        && isStr(d.venue, 180)
+        && isStr(d.coordinator, 140)
+        && isStr(d.participants, 400)
+        && isStr(d.outcome, 3000)
+        && (!('illustrationKey' in d) || isStr(d.illustrationKey, 60))
+        && (!('attachmentName' in d) || isStr(d.attachmentName, 200))
+        && (!('attachmentUrl' in d) || isStr(d.attachmentUrl, 300000))
+        && d.syncToCalendar is bool
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /activities/{actId} {
+      allow get: if isValidId(actId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(actId) && isStaff()
+        && isValidActivity(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(actId) && isStaff()
+        && isValidActivity(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'dateBs', 'monthIndex', 'day', 'venue', 'coordinator', 'participants', 'outcome', 'illustrationKey', 'attachmentName', 'attachmentUrl', 'syncToCalendar', 'updatedAt']);
+      allow delete: if isValidId(actId) && isStaff();
+    }
+
+    // Module 16: Dynamic Custom Record Builder
+    function isValidCustomTable(d) {
+      return d.keys().hasAll(['tableTitle', 'description', 'columns', 'rows', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['tableTitle', 'description', 'columns', 'rows', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.tableTitle, 180)
+        && isStr(d.description, 600)
+        && isValidStringList(d.columns, 20)
+        && d.rows is list
+        && d.rows.size() <= 150
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /customTables/{tableId} {
+      allow get: if isValidId(tableId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(tableId) && isStaff()
+        && isValidCustomTable(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tableId) && isStaff()
+        && isValidCustomTable(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tableTitle', 'description', 'columns', 'rows', 'updatedAt']);
+      allow delete: if isValidId(tableId) && isStaff();
+    }
+
+    // Module 17: Digital Meeting Minute Books (Staff, SMC, PTA)
+    function isValidMinute(d) {
+      return d.keys().hasAll(['bookType', 'meetingNo', 'dateBs', 'timeStr', 'chairperson', 'agendas', 'decisions', 'participants', 'isFinalized', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['bookType', 'meetingNo', 'dateBs', 'timeStr', 'chairperson', 'agendas', 'decisions', 'participants', 'isFinalized', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.bookType in ['staff', 'smc', 'pta']
+        && isNonEmptyStr(d.meetingNo, 40)
+        && isNonEmptyStr(d.dateBs, 40)
+        && isStr(d.timeStr, 40)
+        && isNonEmptyStr(d.chairperson, 140)
+        && isStr(d.agendas, 10000)
+        && isStr(d.decisions, 15000)
+        && d.participants is list
+        && d.participants.size() <= 40
+        && d.isFinalized is bool
+        && isValidId(d.createdBy)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /meetingMinutes/{minuteId} {
+      allow get: if isValidId(minuteId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(minuteId) && isSchoolMember()
+        && isValidMinute(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(minuteId) && isSchoolMember()
+        && isValidMinute(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDeveloper() ||
+          (existing().isFinalized == false && incoming().diff(existing()).affectedKeys().hasOnly(['meetingNo', 'dateBs', 'timeStr', 'chairperson', 'agendas', 'decisions', 'participants', 'isFinalized', 'updatedAt']))
+        );
+      allow delete: if isValidId(minuteId) && (isDeveloper() || (isStaff() && existing().isFinalized == false));
+    }
+
+    // Module 17: Live Discussion Comments on Meeting Agendas
+    function isValidMinuteComment(d) {
+      return d.keys().hasAll(['minuteId', 'bookType', 'senderUid', 'senderName', 'senderRole', 'text', 'visibility', 'createdAt'])
+        && d.keys().hasOnly(['minuteId', 'bookType', 'senderUid', 'senderName', 'senderRole', 'text', 'visibility', 'createdAt'])
+        && isValidId(d.minuteId)
+        && d.bookType in ['staff', 'smc', 'pta']
+        && isValidId(d.senderUid)
+        && isNonEmptyStr(d.senderName, 140)
+        && isNonEmptyStr(d.senderRole, 40)
+        && isNonEmptyStr(d.text, 3000)
+        && d.visibility == 'school'
+        && d.createdAt is timestamp;
+    }
+    match /minuteComments/{commentId} {
+      allow get: if isValidId(commentId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow create: if isValidId(commentId) && isSchoolMember()
+        && isValidMinuteComment(incoming())
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(commentId) && (isDeveloper() || existing().senderUid == request.auth.uid);
+    }
+
+    // Module 18: Support Developer QR Portal (Developer-Only QR Config)
+    function isValidSupportConfig(d) {
+      return d.keys().hasAll(['qrDataUrl', 'esewaId', 'displayName', 'message', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['qrDataUrl', 'esewaId', 'displayName', 'message', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isStr(d.qrDataUrl, 300000)
+        && isStr(d.esewaId, 120)
+        && isNonEmptyStr(d.displayName, 120)
+        && isStr(d.message, 1500)
+        && (!('updatedBy' in d) || isStr(d.updatedBy, 128))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /developerSupportConfig/{cfgId} {
+      allow get: if isValidId(cfgId) && isSchoolMember();
+      allow create: if isValidId(cfgId) && isDeveloper()
+        && isValidSupportConfig(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(cfgId) && isDeveloper()
+        && isValidSupportConfig(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['qrDataUrl', 'esewaId', 'displayName', 'message', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(cfgId) && isDeveloper();
+    }
+
+    // Module 18: Support Contribution Confirmations (Submitted by supporters, read ONLY by Developer)
+    function isValidContribution(d) {
+      return d.keys().hasAll(['supporterName', 'schoolName', 'amountNpr', 'transactionId', 'submittedByUid', 'createdAt'])
+        && d.keys().hasOnly(['supporterName', 'schoolName', 'amountNpr', 'transactionId', 'screenshotDataUrl', 'note', 'submittedByUid', 'createdAt'])
+        && isNonEmptyStr(d.supporterName, 140)
+        && isNonEmptyStr(d.schoolName, 200)
+        && isNonNegNum(d.amountNpr, 10000000)
+        && isNonEmptyStr(d.transactionId, 120)
+        && (!('screenshotDataUrl' in d) || isStr(d.screenshotDataUrl, 300000))
+        && (!('note' in d) || isStr(d.note, 1000))
+        && isValidId(d.submittedByUid)
+        && d.createdAt is timestamp;
+    }
+    match /supportContributions/{contribId} {
+      allow get: if isValidId(contribId) && isDeveloper();
+      allow list: if isDeveloper() && existing().submittedByUid is string;
+      allow create: if isValidId(contribId) && isSchoolMember()
+        && isValidContribution(incoming())
+        && incoming().submittedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(contribId) && isDeveloper();
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Vidyalaya Smart Portal",
+  "description": "Comprehensive Nepali School Management, Communication & Academic Web Application with IEMIS profile, auto letterhead, SIP builder, 3-way communication hub, gallery showcase plates, question bank, staff & student demographics, QR attendance & monthly register, and 2-layer safe developer controls.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
