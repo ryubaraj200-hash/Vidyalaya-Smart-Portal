@@ -32,9 +32,9 @@ const SELECTABLE_ROLES: Array<{
   },
   {
     role: 'teacher',
-    titleNp: 'शिक्षक / फोकल पर्सन',
-    titleEn: 'Teacher / Focal Person',
-    desc: 'हाजिरी, अंक प्रविष्टि, कार्यपात्रो र पठनपाठन',
+    titleNp: 'शिक्षक / फोकल / सहायक फोकल पर्सन',
+    titleEn: 'Teacher / Focal / Vice Focal',
+    desc: 'हाजिरी, अंक प्रविष्टि, सदस्य स्वीकृति र पठनपाठन',
     icon: GraduationCap,
   },
   {
@@ -136,7 +136,7 @@ export function RoleApprovalGate() {
                   विद्यालय स्वीकृतिको पर्खाइमा छ
                 </h2>
                 <p className="text-sm text-slate-600 font-devanagari max-w-md mx-auto">
-                  प्रधानाध्यापक वा डेभलपरले तपाईंको अनुरोध स्वीकृत गर्नेबित्तिकै यो पेज स्वतः खुल्नेछ।
+                  Developer, Head Teacher, Focal Person वा Vice Focal Person ले तपाईंको अनुरोध स्वीकृत गर्नेबित्तिकै यो पेज स्वतः खुल्नेछ।
                 </p>
               </div>
 
@@ -192,14 +192,14 @@ export function RoleApprovalGate() {
                   आफ्नो भूमिका (Role) छान्नुहोस्
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  विद्यालय प्रशासन वा डेभलपरले स्वीकृत गरेपछि मात्र तपाईं पोर्टलमा प्रवेश गर्न सक्नुहुनेछ।
+                  Developer, Head Teacher, Focal Person वा Vice Focal Person ले स्वीकृत गरेपछि मात्र तपाईं पोर्टलमा प्रवेश गर्न सक्नुहुनेछ।
                 </p>
               </div>
 
               {/* Transfer / Handover Quick Selection */}
               <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
                 <p className="text-xs font-bold text-[#0f2744] font-devanagari">
-                  सरुवा भएर आउनुभएको नयाँ प्रधानाध्यापक वा फोकल पर्सन हुनुहुन्छ?
+                  सरुवा भएर आउनुभएको नयाँ प्रधानाध्यापक, फोकल पर्सन वा सहायक फोकल पर्सन हुनुहुन्छ?
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -229,6 +229,20 @@ export function RoleApprovalGate() {
                     }`}
                   >
                     I&apos;m New Focal Person (नयाँ फोकल पर्सन)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRole('teacher');
+                      setRequestNote('I am New Vice Focal Person (नयाँ सहायक फोकल पर्सन)');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      selectedRole === 'teacher' && requestNote.includes('New Vice Focal Person')
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-white text-teal-800 border-teal-300 hover:bg-teal-50'
+                    }`}
+                  >
+                    I&apos;m New Vice Focal Person (सहायक फोकल)
                   </button>
                 </div>
               </div>

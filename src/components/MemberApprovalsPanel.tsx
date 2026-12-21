@@ -22,7 +22,7 @@ import { ConfirmModal } from './ConfirmModal';
 const ASSIGNABLE_NON_DEV_ROLES: UserRole[] = ['head_teacher', 'teacher', 'smc', 'pta', 'parent'];
 
 export function MemberApprovalsPanel({ standalone = false }: { standalone?: boolean }) {
-  const { user, isDeveloper, isAdminOrHead, notify } = usePortal();
+  const { user, isDeveloper, isStaff, notify } = usePortal();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<SchoolInvite[]>([]);
   const [creatingInvite, setCreatingInvite] = useState(false);
@@ -31,7 +31,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
   const [removeTarget, setRemoveTarget] = useState<UserProfile | null>(null);
 
   useEffect(() => {
-    if (!isAdminOrHead) return;
+    if (!isStaff) return;
     const unsubUsers = onSnapshot(
       query(collection(db, 'users'), where('uid', '!=', ''), limit(200)),
       (snap) => {
@@ -53,7 +53,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
       unsubUsers();
       unsubInvites();
     };
-  }, [isAdminOrHead]);
+  }, [isStaff]);
 
   const handleCreateInvite = async (role: 'head_teacher' | 'teacher') => {
     if (!user) return;
@@ -195,7 +195,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
             सदस्य स्वीकृति तथा रोल व्यवस्थापन
           </h1>
           <p className="text-sm text-slate-600 font-devanagari mt-0.5">
-            Parent, SMC, PTA र Staff बाट आएका Gmail लगइन अनुरोधहरू यहाँबाट स्वीकृत वा रोल परिवर्तन गर्नुहोस्।
+            Developer, Head Teacher, Focal Person र Vice Focal Person ले यहाँबाट अनुरोध स्वीकृत, Invite लिंक निर्माण र पुराना सदस्यहरू Block/Remove गर्न सक्छन्।
           </p>
         </div>
       )}

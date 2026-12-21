@@ -128,8 +128,8 @@ service cloud.firestore {
     }
     match /schoolInvites/{inviteId} {
       allow get: if isValidId(inviteId) && isVerified();
-      allow list: if isAdminOrHead() && existing().createdBy is string;
-      allow create: if isValidId(inviteId) && isAdminOrHead()
+      allow list: if isStaff() && existing().createdBy is string;
+      allow create: if isValidId(inviteId) && isStaff()
         && isValidSchoolInvite(incoming())
         && incoming().createdBy == request.auth.uid
         && incoming().usedCount == 0
@@ -141,17 +141,17 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdminOrHead() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active', 'maxUses', 'updatedAt'])) ||
+          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active', 'maxUses', 'updatedAt'])) ||
           (isInviteAvailable(existing())
             && incoming().usedCount == existing().usedCount + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']))
         );
-      allow delete: if isValidId(inviteId) && isAdminOrHead();
+      allow delete: if isValidId(inviteId) && isStaff();
     }
 
     match /users/{uid} {
-      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isAdminOrHead());
-      allow list: if isAdminOrHead() && existing().uid is string;
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isStaff());
+      allow list: if isStaff() && existing().uid is string;
       allow create: if isValidId(uid) && isVerified()
         && request.auth.uid == uid
         && isValidUserProfile(incoming())
@@ -171,7 +171,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isDeveloper() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'requestedRole', 'approvalStatus', 'assignedClass', 'staffId', 'isVerified', 'phone', 'requestNote', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
-          (isAdminOrHead() && !isDeveloper() && existing().role != 'developer' && incoming().role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approvalStatus', 'assignedClass', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
+          (isStaff() && !isDeveloper() && existing().role != 'developer' && incoming().role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approvalStatus', 'assignedClass', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
           (request.auth.uid == uid && !isApprovedDoc(existing()) && isValidInviteClaim(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'approvalStatus', 'inviteToken', 'isVerified', 'updatedAt'])) ||
           (request.auth.uid == uid && incoming().role == existing().role && (
             (!isApprovedDoc(existing()) && incoming().approvalStatus == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'requestedRole', 'approvalStatus', 'phone', 'requestNote', 'updatedAt'])) ||
@@ -180,7 +180,7 @@ service cloud.firestore {
         );
       allow delete: if isValidId(uid) && (
         isDeveloper() ||
-        (isAdminOrHead() && existing().role != 'developer' && request.auth.uid != uid)
+        (isStaff() && existing().role != 'developer' && request.auth.uid != uid)
       );
     }
 

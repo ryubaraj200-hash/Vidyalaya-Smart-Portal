@@ -74,6 +74,7 @@ interface NavItem {
   icon: typeof LayoutDashboard;
   devOnly?: boolean;
   headOrDevOnly?: boolean;
+  staffOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -102,7 +103,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'parent_notifications', label: 'Parent Alerts (SMS/Email)', shortNum: '22', icon: Bell },
   { id: 'admissions_transport', label: 'Admissions & Bus Routes', shortNum: '23', icon: Bus },
   { id: 'class_notes', label: 'Class Notes & PDF', shortNum: '24', icon: BookMarked },
-  { id: 'approvals', label: 'Member Approvals', icon: UserCheck, headOrDevOnly: true },
+  { id: 'approvals', label: 'Member Approvals', icon: UserCheck, staffOnly: true },
   { id: 'developer', label: 'Developer Control', icon: ShieldCheck, devOnly: true },
 ];
 
@@ -113,6 +114,7 @@ function PortalShell() {
     userProfile,
     effectiveRole,
     isApproved,
+    isStaff,
     isAdminOrHead,
     isDeveloper,
     canViewLetterhead,
@@ -158,6 +160,7 @@ function PortalShell() {
     (item) =>
       (!item.devOnly || isDeveloper) &&
       (!item.headOrDevOnly || isAdminOrHead) &&
+      (!item.staffOnly || isStaff) &&
       (item.id !== 'letterhead' || canViewLetterhead) &&
       (item.id !== 'sip' || canViewSip)
   );
