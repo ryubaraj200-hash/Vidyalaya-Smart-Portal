@@ -186,7 +186,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     { id: 'activities', title: 'ECA & Activities Log', subtitle: 'Calendar Sync & Annual Report', icon: CalendarCheck },
     { id: 'custom_records', title: 'Custom Record Builder', subtitle: 'Scholarship, Mid-Day Meal, etc.', icon: Table2 },
     { id: 'minutes', title: 'Meeting Minute Books', subtitle: 'Staff / SMC / PTA E-Sign', icon: FileSignature },
-    { id: 'support_dev', title: 'Support Developer (QR)', subtitle: 'Official Raj Rai QR', icon: HeartHandshake },
+    { id: 'support_dev', title: 'Support Developer (QR)', subtitle: 'Optional Support QR', icon: HeartHandshake },
     { id: 'fees', title: 'Fees & Accounting', subtitle: 'Receipts, Dues & Ledger', icon: Banknote },
     { id: 'library_inventory', title: 'Library & Inventory', subtitle: 'Books, Loans & Jinsi Khata', icon: Boxes },
     { id: 'certificates', title: 'Certificates & TC', subtitle: 'Character, TC & Appreciation', icon: Award },
