@@ -32,8 +32,8 @@ const SELECTABLE_ROLES: Array<{
   },
   {
     role: 'teacher',
-    titleNp: 'शिक्षक / कर्मचारी',
-    titleEn: 'Teacher / Staff',
+    titleNp: 'शिक्षक / फोकल पर्सन',
+    titleEn: 'Teacher / Focal Person',
     desc: 'हाजिरी, अंक प्रविष्टि, कार्यपात्रो र पठनपाठन',
     icon: GraduationCap,
   },
@@ -194,6 +194,43 @@ export function RoleApprovalGate() {
                 <p className="text-xs text-slate-500 mt-0.5">
                   विद्यालय प्रशासन वा डेभलपरले स्वीकृत गरेपछि मात्र तपाईं पोर्टलमा प्रवेश गर्न सक्नुहुनेछ।
                 </p>
+              </div>
+
+              {/* Transfer / Handover Quick Selection */}
+              <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
+                <p className="text-xs font-bold text-[#0f2744] font-devanagari">
+                  सरुवा भएर आउनुभएको नयाँ प्रधानाध्यापक वा फोकल पर्सन हुनुहुन्छ?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRole('head_teacher');
+                      setRequestNote('I am New Head Teacher (सरुवा भई आएको नयाँ प्रधानाध्यापक)');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      selectedRole === 'head_teacher' && requestNote.includes('New Head Teacher')
+                        ? 'bg-[#0f2744] text-white border-[#0f2744]'
+                        : 'bg-white text-[#0f2744] border-sky-300 hover:bg-sky-100'
+                    }`}
+                  >
+                    I&apos;m New Head Teacher (नयाँ प्र.अ.)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRole('teacher');
+                      setRequestNote('I am New Focal Person (सरुवा भई आएको नयाँ फोकल पर्सन)');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      selectedRole === 'teacher' && requestNote.includes('New Focal Person')
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+                    }`}
+                  >
+                    I&apos;m New Focal Person (नयाँ फोकल पर्सन)
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

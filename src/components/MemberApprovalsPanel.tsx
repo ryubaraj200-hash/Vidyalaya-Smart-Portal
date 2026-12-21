@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Copy, Link2, Plus, Trash2, UserCog, XCircle } from 'lucide-react';
+import { Ban, CheckCircle2, Clock, Copy, Link2, Plus, Trash2, UserCheck, UserCog, XCircle } from 'lucide-react';
 import {
   collection,
   deleteDoc,
@@ -17,6 +17,7 @@ import { usePortal } from '../context/PortalContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { buildInviteUrl, generateInviteToken } from '../lib/invite';
 import { SchoolInvite, UserProfile, UserRole } from '../types/portal';
+import { ConfirmModal } from './ConfirmModal';
 
 const ASSIGNABLE_NON_DEV_ROLES: UserRole[] = ['head_teacher', 'teacher', 'smc', 'pta', 'parent'];
 
@@ -27,6 +28,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [pendingRoleDraft, setPendingRoleDraft] = useState<Record<string, UserRole>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<UserProfile | null>(null);
 
   useEffect(() => {
     if (!isAdminOrHead) return;
@@ -61,7 +63,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
       role === 'head_teacher'
         ? 'Head Teacher Direct Link'
         : 'Focal Person / Teacher Direct Link';
-    const maxUses = role === 'head_teacher' ? 2 : 10;
+    const maxUses = 0; // 0 = Unlimited (असीमित)
     try {
       await setDoc(doc(db, 'schoolInvites', token), {
         role,
@@ -240,7 +242,6 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
           <ul className="divide-y divide-slate-100">
             {invites.map((inv) => {
               const url = buildInviteUrl(inv.id);
-              const exhausted = inv.usedCount >= inv.maxUses;
               return (
                 <li
                   key={inv.id}
@@ -251,15 +252,15 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
                       <span className="text-xs font-bold text-slate-900">{inv.label}</span>
                       <span
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          !inv.active || exhausted
+                          !inv.active
                             ? 'bg-slate-200 text-slate-700'
                             : 'bg-emerald-100 text-emerald-800'
                         }`}
                       >
-                        {!inv.active ? 'Disabled' : exhausted ? 'Used Up' : 'Active'}
+                        {!inv.active ? 'Disabled' : 'Active · Unlimited'}
                       </span>
                       <span className="text-[11px] text-slate-500 tabular-nums">
-                        प्रयोग: {inv.usedCount}/{inv.maxUses}
+                        प्रयोग: {inv.usedCount} ({inv.maxUses === 0 ? 'असीमित / Unlimited' : `/${inv.maxUses}`})
                       </span>
                     </div>
                     <p className="text-[11px] font-mono text-slate-600 truncate mt-1">{url}</p>
@@ -388,7 +389,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
           <div>
             <h2 className="text-base font-bold text-slate-900">Portal User Role Management</h2>
             <p className="text-xs text-slate-500">
-              स्वीकृत वा पुराना सदस्यहरूको रोल यहाँबाट परिवर्तन गर्न सकिन्छ।
+              पुराना Head Teacher, Focal Person, Teacher, Parent, SMC र PTA को रोल परिवर्तन, Block वा Remove यहाँबाट गर्न सकिन्छ।
             </p>
           </div>
         </div>
@@ -400,15 +401,25 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
                 <th className="px-4 py-3 font-semibold">Email / Phone</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Assigned Role</th>
+                <th className="px-4 py-3 font-semibold text-right">Actions (ब्लक / हटाउनुहोस्)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {otherUsers.map((u) => {
                 const isProtectedDev = u.role === 'developer' && !isDeveloper;
+                const isSelf = u.uid === user?.uid;
+                const isLocked = u.role === 'developer' || isSelf;
                 const status = u.approvalStatus || 'approved';
                 return (
                   <tr key={u.uid} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-semibold text-slate-900">{u.displayName}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-900">
+                      {u.displayName}
+                      {isSelf && (
+                        <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">
+                          You
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       <div className="font-mono">{u.email}</div>
                       {u.phone && <div className="font-mono text-slate-500">{u.phone}</div>}
@@ -419,7 +430,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
                           status === 'rejected' ? 'text-rose-700' : 'text-emerald-700'
                         }`}
                       >
-                        {status === 'rejected' ? 'Rejected' : 'Approved'}
+                        {status === 'rejected' ? 'Blocked / Rejected' : 'Approved'}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -440,6 +451,41 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
                         </select>
                       )}
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      {isLocked ? (
+                        <span className="text-[11px] text-slate-400">Protected</span>
+                      ) : (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {status === 'rejected' ? (
+                            <button
+                              type="button"
+                              disabled={busyUid === u.uid}
+                              onClick={() => void handleRoleChange(u, u.role)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" /> Unblock
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyUid === u.uid}
+                              onClick={() => void handleReject(u)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Ban className="w-3.5 h-3.5" /> Block
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busyUid === u.uid}
+                            onClick={() => setRemoveTarget(u)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Remove
+                          </button>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -447,6 +493,33 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
           </table>
         </div>
       </section>
+
+      <ConfirmModal
+        open={Boolean(removeTarget)}
+        title="प्रयोगकर्ता खाता हटाउनुहोस्?"
+        description={
+          removeTarget
+            ? `${removeTarget.displayName} (${removeTarget.email}) लाई पोर्टलबाट स्थायी रूपमा हटाउन निश्चित हुनुहुन्छ? सरुवा भई गएका पुराना Head Teacher, Focal Person, Teacher, Parent, SMC वा PTA को पहुँच तुरुन्तै बन्द हुन्छ।`
+            : ''
+        }
+        confirmLabel="Remove User (हटाउनुहोस्)"
+        danger
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (!removeTarget) return;
+          const target = removeTarget;
+          setRemoveTarget(null);
+          setBusyUid(target.uid);
+          void deleteDoc(doc(db, 'users', target.uid))
+            .then(() => {
+              notify(`${target.displayName} लाई पोर्टलबाट हटाइयो।`, 'success');
+            })
+            .catch((err) => {
+              handleFirestoreError(err, OperationType.DELETE, `users/${target.uid}`);
+            })
+            .finally(() => setBusyUid(null));
+        }}
+      />
     </div>
   );
 }

@@ -147,7 +147,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 const invSnap = await tx.get(inviteRef);
                 if (!invSnap.exists()) throw new Error('INVITE_NOT_FOUND');
                 const inv = invSnap.data() as Omit<SchoolInvite, 'id'>;
-                if (!inv.active || inv.usedCount >= inv.maxUses) throw new Error('INVITE_EXPIRED');
+                if (!inv.active || (inv.maxUses > 0 && inv.usedCount >= inv.maxUses)) throw new Error('INVITE_EXPIRED');
                 if (inv.role !== 'head_teacher' && inv.role !== 'teacher') {
                   throw new Error('INVITE_INVALID_ROLE');
                 }
@@ -210,7 +210,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 const invSnap = await tx.get(inviteRef);
                 if (!invSnap.exists()) throw new Error('INVITE_NOT_FOUND');
                 const inv = invSnap.data() as Omit<SchoolInvite, 'id'>;
-                if (!inv.active || inv.usedCount >= inv.maxUses) throw new Error('INVITE_EXPIRED');
+                if (!inv.active || (inv.maxUses > 0 && inv.usedCount >= inv.maxUses)) throw new Error('INVITE_EXPIRED');
                 if (inv.role !== 'head_teacher' && inv.role !== 'teacher') {
                   throw new Error('INVITE_INVALID_ROLE');
                 }

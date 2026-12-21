@@ -105,8 +105,8 @@ service cloud.firestore {
         && d.role in ['head_teacher', 'teacher']
         && isNonEmptyStr(d.label, 100)
         && d.active is bool
-        && d.maxUses is int && d.maxUses >= 1 && d.maxUses <= 50
-        && d.usedCount is int && d.usedCount >= 0 && d.usedCount <= 50
+        && d.maxUses is int && d.maxUses >= 0 && d.maxUses <= 1000
+        && d.usedCount is int && d.usedCount >= 0
         && isValidId(d.createdBy)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
@@ -114,14 +114,16 @@ service cloud.firestore {
     function inviteDocPath(token) {
       return /databases/$(database)/documents/schoolInvites/$(token);
     }
+    function isInviteAvailable(inv) {
+      return inv.active == true && (inv.maxUses == 0 || inv.usedCount < inv.maxUses);
+    }
     function isValidInviteClaim(d) {
       return ('inviteToken' in d)
         && isValidId(d.inviteToken)
         && d.role in ['head_teacher', 'teacher']
         && d.approvalStatus == 'approved'
         && exists(inviteDocPath(d.inviteToken))
-        && get(inviteDocPath(d.inviteToken)).data.active == true
-        && get(inviteDocPath(d.inviteToken)).data.usedCount < get(inviteDocPath(d.inviteToken)).data.maxUses
+        && isInviteAvailable(get(inviteDocPath(d.inviteToken)).data)
         && get(inviteDocPath(d.inviteToken)).data.role == d.role;
     }
     match /schoolInvites/{inviteId} {
@@ -140,8 +142,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isAdminOrHead() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active', 'maxUses', 'updatedAt'])) ||
-          (existing().active == true
-            && existing().usedCount < existing().maxUses
+          (isInviteAvailable(existing())
             && incoming().usedCount == existing().usedCount + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']))
         );
@@ -177,7 +178,10 @@ service cloud.firestore {
             (isApprovedDoc(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'assignedClass', 'phone', 'updatedAt']))
           ))
         );
-      allow delete: if isValidId(uid) && isDeveloper();
+      allow delete: if isValidId(uid) && (
+        isDeveloper() ||
+        (isAdminOrHead() && existing().role != 'developer' && request.auth.uid != uid)
+      );
     }
 
     // Module 1: School Profile, IEMIS, Years & Infrastructure
