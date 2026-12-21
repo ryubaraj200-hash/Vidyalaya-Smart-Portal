@@ -52,6 +52,7 @@ export function LoginView() {
             src={GENERATED_IMAGES.campus}
             alt="Nepali secondary school campus in the Himalayan foothills"
             referrerPolicy="no-referrer"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover opacity-80 mix-blend-luminosity lg:mix-blend-normal"
           />
           <div className="absolute inset-0 auto-bg-vibrant opacity-60 mix-blend-multiply" />

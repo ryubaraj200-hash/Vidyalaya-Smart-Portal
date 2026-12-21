@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   Award,
   Banknote,
@@ -31,7 +31,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AccountCredentialsModal } from './components/AccountCredentialsModal';
 import { CopyrightFooter } from './components/CopyrightFooter';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
@@ -39,35 +38,109 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ROLE_LABELS } from './constants/school';
 import { PortalProvider, usePortal } from './context/PortalContext';
-import { AcademicCalendarModule } from './modules/AcademicCalendarModule';
-import { ActivitiesModule } from './modules/ActivitiesModule';
-import { AlertsSchedulerModule } from './modules/AlertsSchedulerModule';
-import { CommunicationModule } from './modules/CommunicationModule';
-import { CustomRecordsModule } from './modules/CustomRecordsModule';
-import { DashboardView } from './modules/DashboardView';
-import { DeveloperControlPanel } from './modules/DeveloperControlPanel';
-import { GalleryModule } from './modules/GalleryModule';
-import { LetterheadModule } from './modules/LetterheadModule';
-import { MarksEntryModule } from './modules/MarksEntryModule';
-import { MeetingMinutesModule } from './modules/MeetingMinutesModule';
-import { ParentResultPortalModule } from './modules/ParentResultPortalModule';
-import { QrAttendanceModule } from './modules/QrAttendanceModule';
-import { QuestionBankModule } from './modules/QuestionBankModule';
-import { SchoolProfileModule } from './modules/SchoolProfileModule';
-import { SignedLeaveModule } from './modules/SignedLeaveModule';
-import { SipModule } from './modules/SipModule';
-import { StaffDirectoryModule } from './modules/StaffDirectoryModule';
-import { StudentDemographicsModule } from './modules/StudentDemographicsModule';
-import { SupportDeveloperModule } from './modules/SupportDeveloperModule';
-import { AdmissionsTransportModule } from './modules/AdmissionsTransportModule';
-import { CertificatesModule } from './modules/CertificatesModule';
-import { ClassNotesModule } from './modules/ClassNotesModule';
-import { FeesAccountingModule } from './modules/FeesAccountingModule';
-import { LibraryInventoryModule } from './modules/LibraryInventoryModule';
-import { ParentNotificationsModule } from './modules/ParentNotificationsModule';
-import { MemberApprovalsPanel } from './components/MemberApprovalsPanel';
-import { RoleApprovalGate } from './components/RoleApprovalGate';
 import { ModuleId } from './types/portal';
+
+const AccountCredentialsModal = lazy(() =>
+  import('./components/AccountCredentialsModal').then((m) => ({ default: m.AccountCredentialsModal }))
+);
+const RoleApprovalGate = lazy(() =>
+  import('./components/RoleApprovalGate').then((m) => ({ default: m.RoleApprovalGate }))
+);
+const MemberApprovalsPanel = lazy(() =>
+  import('./components/MemberApprovalsPanel').then((m) => ({ default: m.MemberApprovalsPanel }))
+);
+const DashboardView = lazy(() =>
+  import('./modules/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const SchoolProfileModule = lazy(() =>
+  import('./modules/SchoolProfileModule').then((m) => ({ default: m.SchoolProfileModule }))
+);
+const LetterheadModule = lazy(() =>
+  import('./modules/LetterheadModule').then((m) => ({ default: m.LetterheadModule }))
+);
+const SipModule = lazy(() =>
+  import('./modules/SipModule').then((m) => ({ default: m.SipModule }))
+);
+const CommunicationModule = lazy(() =>
+  import('./modules/CommunicationModule').then((m) => ({ default: m.CommunicationModule }))
+);
+const GalleryModule = lazy(() =>
+  import('./modules/GalleryModule').then((m) => ({ default: m.GalleryModule }))
+);
+const QuestionBankModule = lazy(() =>
+  import('./modules/QuestionBankModule').then((m) => ({ default: m.QuestionBankModule }))
+);
+const StaffDirectoryModule = lazy(() =>
+  import('./modules/StaffDirectoryModule').then((m) => ({ default: m.StaffDirectoryModule }))
+);
+const StudentDemographicsModule = lazy(() =>
+  import('./modules/StudentDemographicsModule').then((m) => ({ default: m.StudentDemographicsModule }))
+);
+const QrAttendanceModule = lazy(() =>
+  import('./modules/QrAttendanceModule').then((m) => ({ default: m.QrAttendanceModule }))
+);
+const SignedLeaveModule = lazy(() =>
+  import('./modules/SignedLeaveModule').then((m) => ({ default: m.SignedLeaveModule }))
+);
+const MarksEntryModule = lazy(() =>
+  import('./modules/MarksEntryModule').then((m) => ({ default: m.MarksEntryModule }))
+);
+const ParentResultPortalModule = lazy(() =>
+  import('./modules/ParentResultPortalModule').then((m) => ({ default: m.ParentResultPortalModule }))
+);
+const AcademicCalendarModule = lazy(() =>
+  import('./modules/AcademicCalendarModule').then((m) => ({ default: m.AcademicCalendarModule }))
+);
+const AlertsSchedulerModule = lazy(() =>
+  import('./modules/AlertsSchedulerModule').then((m) => ({ default: m.AlertsSchedulerModule }))
+);
+const ActivitiesModule = lazy(() =>
+  import('./modules/ActivitiesModule').then((m) => ({ default: m.ActivitiesModule }))
+);
+const CustomRecordsModule = lazy(() =>
+  import('./modules/CustomRecordsModule').then((m) => ({ default: m.CustomRecordsModule }))
+);
+const MeetingMinutesModule = lazy(() =>
+  import('./modules/MeetingMinutesModule').then((m) => ({ default: m.MeetingMinutesModule }))
+);
+const SupportDeveloperModule = lazy(() =>
+  import('./modules/SupportDeveloperModule').then((m) => ({ default: m.SupportDeveloperModule }))
+);
+const FeesAccountingModule = lazy(() =>
+  import('./modules/FeesAccountingModule').then((m) => ({ default: m.FeesAccountingModule }))
+);
+const LibraryInventoryModule = lazy(() =>
+  import('./modules/LibraryInventoryModule').then((m) => ({ default: m.LibraryInventoryModule }))
+);
+const CertificatesModule = lazy(() =>
+  import('./modules/CertificatesModule').then((m) => ({ default: m.CertificatesModule }))
+);
+const ParentNotificationsModule = lazy(() =>
+  import('./modules/ParentNotificationsModule').then((m) => ({ default: m.ParentNotificationsModule }))
+);
+const AdmissionsTransportModule = lazy(() =>
+  import('./modules/AdmissionsTransportModule').then((m) => ({ default: m.AdmissionsTransportModule }))
+);
+const ClassNotesModule = lazy(() =>
+  import('./modules/ClassNotesModule').then((m) => ({ default: m.ClassNotesModule }))
+);
+const DeveloperControlPanel = lazy(() =>
+  import('./modules/DeveloperControlPanel').then((m) => ({ default: m.DeveloperControlPanel }))
+);
+
+function ModuleSkeleton() {
+  return (
+    <div className="space-y-4 animate-pulse">
+      <div className="h-8 w-56 bg-slate-200/80 rounded-lg" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="h-28 bg-white border border-slate-200 rounded-xl" />
+        <div className="h-28 bg-white border border-slate-200 rounded-xl" />
+        <div className="h-28 bg-white border border-slate-200 rounded-xl hidden lg:block" />
+      </div>
+      <div className="h-52 bg-white border border-slate-200 rounded-xl" />
+    </div>
+  );
+}
 
 interface NavItem {
   id: ModuleId;
@@ -157,7 +230,11 @@ function PortalShell() {
   }
 
   if (!isDeveloper && !isApproved) {
-    return <RoleApprovalGate />;
+    return (
+      <Suspense fallback={<ModuleSkeleton />}>
+        <RoleApprovalGate />
+      </Suspense>
+    );
   }
 
   const visibleNav = NAV_ITEMS.filter(
@@ -404,7 +481,9 @@ function PortalShell() {
         </header>
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-[1400px] w-full mx-auto">
-          <div key={activeSchoolId}>{renderModule()}</div>
+          <div key={activeSchoolId}>
+            <Suspense fallback={<ModuleSkeleton />}>{renderModule()}</Suspense>
+          </div>
           <CopyrightFooter
             variant="page"
             onSupportClick={activeMod === 'support_dev' ? undefined : () => setActiveMod('support_dev')}
@@ -412,7 +491,11 @@ function PortalShell() {
         </main>
       </div>
 
-      <AccountCredentialsModal open={credOpen} onClose={() => setCredOpen(false)} />
+      {credOpen && (
+        <Suspense fallback={null}>
+          <AccountCredentialsModal open={credOpen} onClose={() => setCredOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Toast Notifications */}
       <div className="fixed bottom-5 right-5 z-50 space-y-2 no-print max-w-sm w-full pointer-events-none">

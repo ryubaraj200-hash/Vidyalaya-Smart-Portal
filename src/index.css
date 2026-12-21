@@ -17,6 +17,17 @@
   background-color: #f8fafc;
 }
 
+/* Zero-delay instant touch feedback for mobile & low-end phones */
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 h1, h2, h3, h4, .font-display {
   font-family: var(--font-display);
 }
@@ -33,21 +44,15 @@ h1, h2, h3, h4, .font-display {
   0% {
     background-position: 0% 50%;
   }
-  25% {
-    background-position: 50% 100%;
-  }
   50% {
     background-position: 100% 50%;
-  }
-  75% {
-    background-position: 50% 0%;
   }
   100% {
     background-position: 0% 50%;
   }
 }
 
-/* Vivid smooth auto-changing gradient for opening / login / loading / approval screens */
+/* Vivid smooth gradient for opening / login / loading / approval screens */
 .auto-bg-vibrant {
   background: linear-gradient(
     -45deg,
@@ -58,23 +63,24 @@ h1, h2, h3, h4, .font-display {
     #047857,
     #0284c7
   );
-  background-size: 400% 400%;
-  animation: vidyalayaColorFlow 18s ease infinite;
+  background-size: 200% 200%;
 }
 
-/* Soft, readable auto-changing pastel gradient for the main portal shell */
+/* Soft, ultra-light pastel gradient for the main portal shell (fast paint on mobile) */
 .auto-bg-soft {
   background: linear-gradient(
-    -45deg,
-    #dbeafe,
-    #fce7f3,
-    #fef3c7,
-    #d1fae5,
-    #e0e7ff,
-    #ffedd5
+    135deg,
+    #e0f2fe 0%,
+    #fce7f3 35%,
+    #fef3c7 68%,
+    #d1fae5 100%
   );
-  background-size: 380% 380%;
-  animation: vidyalayaColorFlow 22s ease infinite;
+}
+
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .auto-bg-vibrant {
+    animation: vidyalayaColorFlow 24s ease infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
