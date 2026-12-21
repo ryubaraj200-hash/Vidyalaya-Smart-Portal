@@ -18,6 +18,7 @@ import {
   HumanActionIllustration,
   matchIllustrationByKeyword,
 } from '../components/CalendarIllustrations';
+import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { BS_MONTHS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { db, generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
@@ -121,7 +122,7 @@ const COLOR_STYLES: Record<
 };
 
 export function AcademicCalendarModule() {
-  const { user, isStaff, schoolProfile, notify } = usePortal();
+  const { user, isStaff, canViewCalendar, schoolProfile, notify } = usePortal();
 
   const [monthConfigs, setMonthConfigs] = useState<Record<string, CalendarMonthConfig>>({});
   const [events, setEvents] = useState<CalendarEventItem[]>([]);
@@ -202,6 +203,12 @@ export function AcademicCalendarModule() {
   const safeYearKey = activeYearBs.replace(/[^a-zA-Z0-9]/g, '');
 
   useEffect(() => {
+    if (!canViewCalendar) {
+      setMonthConfigs({});
+      setEvents([]);
+      setBarshikotsavDays([]);
+      return;
+    }
     const qMonths = query(
       schoolCol('calendarMonths'),
       where('visibility', '==', 'school'),
@@ -257,7 +264,7 @@ export function AcademicCalendarModule() {
       unsub2();
       unsub3();
     };
-  }, []);
+  }, [canViewCalendar]);
 
   const yearEvents = useMemo(
     () =>
@@ -884,6 +891,8 @@ export function AcademicCalendarModule() {
           </button>
         </div>
       </div>
+
+      <ModuleAccessToggleBar moduleKey="calendar" />
 
       {/* SINGLE-PAGE A4 LANDSCAPE KARYA PATRO MATRIX */}
       <section className="karya-a4-sheet bg-white border-2 border-[#0f2744] rounded-xl p-3 sm:p-4 space-y-2.5">

@@ -104,6 +104,14 @@ export interface SchoolProfile {
   allowSmcPtaLetterhead?: boolean;
   allowParentsSip?: boolean;
   allowSmcPtaSip?: boolean;
+  allowParentsStudents?: boolean;
+  allowSmcPtaStudents?: boolean;
+  allowParentsCalendar?: boolean;
+  allowSmcPtaCalendar?: boolean;
+  allowParentsCustomRecords?: boolean;
+  allowSmcPtaCustomRecords?: boolean;
+  allowParentsLibrary?: boolean;
+  allowSmcPtaLibrary?: boolean;
   updatedBy?: string;
   createdAt?: unknown;
   updatedAt?: unknown;

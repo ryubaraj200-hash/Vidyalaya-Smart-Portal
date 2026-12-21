@@ -56,6 +56,10 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     isAdminOrHead,
     canViewLetterhead,
     canViewSip,
+    canViewStudents,
+    canViewCalendar,
+    canViewCustomRecords,
+    canViewLibrary,
     userProfile,
     notify,
   } = usePortal();
@@ -76,17 +80,29 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     try {
       const [
         stuSnap,
-        demoSnap,
         staffSnap,
         qSnap,
         galSnap,
       ] = await Promise.all([
         getCountFromServer(query(schoolCol('students'), where('visibility', '==', 'school'))),
-        getDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20))),
         getDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
         getCountFromServer(query(schoolCol('questions'), where('visibility', '==', 'school'))),
         getCountFromServer(query(schoolCol('galleryPlates'), where('visibility', '==', 'school'))),
       ]);
+
+      let demos: StudentDemographic[] = [];
+      if (canViewStudents) {
+        try {
+          const demoSnap = await getDocs(
+            query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20))
+          );
+          demos = demoSnap.docs
+            .map((d) => d.data() as StudentDemographic)
+            .sort((a, b) => a.orderIndex - b.orderIndex);
+        } catch {
+          demos = [];
+        }
+      }
 
       let lettersCount = 0;
       if (canViewLetterhead) {
@@ -112,9 +128,6 @@ export function DashboardView({ onNavigate }: DashboardProps) {
         }
       }
 
-      const demos = demoSnap.docs
-        .map((d) => d.data() as StudentDemographic)
-        .sort((a, b) => a.orderIndex - b.orderIndex);
       const demoTotal = demos.reduce((acc, r) => acc + (r.girls || 0) + (r.boys || 0), 0);
 
       const teachers = staffSnap.docs.filter((d) => d.data().category === 'teacher').length;
@@ -146,7 +159,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
   useEffect(() => {
     void loadSummary();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDeveloper, canViewLetterhead]);
+  }, [isDeveloper, canViewStudents, canViewLetterhead]);
 
   const handleLoadSample = async () => {
     setSeeding(true);
@@ -190,7 +203,11 @@ export function DashboardView({ onNavigate }: DashboardProps) {
   const quickModules = allQuickModules.filter(
     (m) =>
       (m.id !== 'letterhead' || canViewLetterhead) &&
-      (m.id !== 'sip' || canViewSip)
+      (m.id !== 'sip' || canViewSip) &&
+      (m.id !== 'students' || canViewStudents) &&
+      (m.id !== 'calendar' || canViewCalendar) &&
+      (m.id !== 'custom_records' || canViewCustomRecords) &&
+      (m.id !== 'library_inventory' || canViewLibrary)
   );
 
   const isEmpty = counts.demoTotal === 0 && counts.teachers === 0 && counts.letters === 0;

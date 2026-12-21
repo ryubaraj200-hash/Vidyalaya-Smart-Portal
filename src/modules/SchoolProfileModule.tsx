@@ -67,6 +67,14 @@ export function SchoolProfileModule() {
         allowSmcPtaLetterhead: Boolean(schoolProfile.allowSmcPtaLetterhead),
         allowParentsSip: Boolean(schoolProfile.allowParentsSip),
         allowSmcPtaSip: Boolean(schoolProfile.allowSmcPtaSip),
+        allowParentsStudents: Boolean(schoolProfile.allowParentsStudents),
+        allowSmcPtaStudents: Boolean(schoolProfile.allowSmcPtaStudents),
+        allowParentsCalendar: Boolean(schoolProfile.allowParentsCalendar),
+        allowSmcPtaCalendar: Boolean(schoolProfile.allowSmcPtaCalendar),
+        allowParentsCustomRecords: Boolean(schoolProfile.allowParentsCustomRecords),
+        allowSmcPtaCustomRecords: Boolean(schoolProfile.allowSmcPtaCustomRecords),
+        allowParentsLibrary: Boolean(schoolProfile.allowParentsLibrary),
+        allowSmcPtaLibrary: Boolean(schoolProfile.allowSmcPtaLibrary),
         updatedBy: user?.uid || 'system',
         createdAt: schoolProfile.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -127,6 +135,10 @@ export function SchoolProfileModule() {
       <div className="space-y-3 no-print">
         <ModuleAccessToggleBar moduleKey="letterhead" compact />
         <ModuleAccessToggleBar moduleKey="sip" compact />
+        <ModuleAccessToggleBar moduleKey="students" compact />
+        <ModuleAccessToggleBar moduleKey="calendar" compact />
+        <ModuleAccessToggleBar moduleKey="custom_records" compact />
+        <ModuleAccessToggleBar moduleKey="library" compact />
       </div>
 
       {/* Year Settings — Dynamic across entire portal */}

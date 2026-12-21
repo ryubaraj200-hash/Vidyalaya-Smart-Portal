@@ -5,8 +5,66 @@ import { DEFAULT_SCHOOL_PROFILE } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { handleFirestoreError, OperationType, schoolDoc } from '../lib/firebase';
 
+type ToggleModuleKey =
+  | 'letterhead'
+  | 'sip'
+  | 'students'
+  | 'calendar'
+  | 'custom_records'
+  | 'library';
+
+type ToggleField =
+  | 'allowParentsLetterhead'
+  | 'allowSmcPtaLetterhead'
+  | 'allowParentsSip'
+  | 'allowSmcPtaSip'
+  | 'allowParentsStudents'
+  | 'allowSmcPtaStudents'
+  | 'allowParentsCalendar'
+  | 'allowSmcPtaCalendar'
+  | 'allowParentsCustomRecords'
+  | 'allowSmcPtaCustomRecords'
+  | 'allowParentsLibrary'
+  | 'allowSmcPtaLibrary';
+
+const MODULE_TOGGLE_CONFIG: Record<
+  ToggleModuleKey,
+  { parentField: ToggleField; smcField: ToggleField; labelNp: string }
+> = {
+  letterhead: {
+    parentField: 'allowParentsLetterhead',
+    smcField: 'allowSmcPtaLetterhead',
+    labelNp: 'लेटरहेड (Module 2)',
+  },
+  sip: {
+    parentField: 'allowParentsSip',
+    smcField: 'allowSmcPtaSip',
+    labelNp: 'SIP योजना (Module 3)',
+  },
+  students: {
+    parentField: 'allowParentsStudents',
+    smcField: 'allowSmcPtaStudents',
+    labelNp: 'विद्यार्थी संख्या र विवरण (Module 8)',
+  },
+  calendar: {
+    parentField: 'allowParentsCalendar',
+    smcField: 'allowSmcPtaCalendar',
+    labelNp: 'शैक्षिक कार्यपात्रो (Calendar)',
+  },
+  custom_records: {
+    parentField: 'allowParentsCustomRecords',
+    smcField: 'allowSmcPtaCustomRecords',
+    labelNp: 'Custom Records (अनुकूल रेकर्ड)',
+  },
+  library: {
+    parentField: 'allowParentsLibrary',
+    smcField: 'allowSmcPtaLibrary',
+    labelNp: 'पुस्तकालय र जिन्सी सूची',
+  },
+};
+
 interface ModuleAccessToggleBarProps {
-  moduleKey: 'letterhead' | 'sip';
+  moduleKey: ToggleModuleKey;
   compact?: boolean;
 }
 
@@ -16,20 +74,13 @@ export function ModuleAccessToggleBar({ moduleKey, compact = false }: ModuleAcce
 
   if (!isStaff) return null;
 
-  const isLetterhead = moduleKey === 'letterhead';
-  const parentField = isLetterhead ? 'allowParentsLetterhead' : 'allowParentsSip';
-  const smcField = isLetterhead ? 'allowSmcPtaLetterhead' : 'allowSmcPtaSip';
-  const labelNp = isLetterhead ? 'लेटरहेड (Module 2)' : 'SIP योजना (Module 3)';
+  const { parentField, smcField, labelNp } = MODULE_TOGGLE_CONFIG[moduleKey];
 
   const allowParents = Boolean(schoolProfile[parentField]);
   const allowSmcPta = Boolean(schoolProfile[smcField]);
 
   const toggleFlag = async (
-    field:
-      | 'allowParentsLetterhead'
-      | 'allowSmcPtaLetterhead'
-      | 'allowParentsSip'
-      | 'allowSmcPtaSip',
+    field: ToggleField,
     currentVal: boolean,
     audienceNp: string
   ) => {

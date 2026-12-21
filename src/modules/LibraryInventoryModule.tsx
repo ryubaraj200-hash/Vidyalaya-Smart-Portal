@@ -9,13 +9,14 @@ import {
   X,
 } from 'lucide-react';
 import { deleteDoc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { usePortal } from '../context/PortalContext';
 import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { limit } from '../lib/utils';
 import { InventoryItem, LibraryBook, LibraryLoan } from '../types/portal';
 
 export function LibraryInventoryModule() {
-  const { user, isStaff, schoolProfile, notify } = usePortal();
+  const { user, isStaff, canViewLibrary, schoolProfile, notify } = usePortal();
 
   const [tab, setTab] = useState<'books' | 'loans' | 'inventory'>('books');
   const [books, setBooks] = useState<LibraryBook[]>([]);
@@ -51,6 +52,12 @@ export function LibraryInventoryModule() {
   const [iLocation, setILocation] = useState('Store Room');
 
   useEffect(() => {
+    if (!canViewLibrary) {
+      setBooks([]);
+      setItems([]);
+      setLoans([]);
+      return;
+    }
     const u1 = onSnapshot(
       query(schoolCol('libraryBooks'), where('visibility', '==', 'school'), limit(300)),
       (snap) => setBooks(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LibraryBook, 'id'>) }))),
@@ -61,20 +68,22 @@ export function LibraryInventoryModule() {
       (snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<InventoryItem, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'inventoryItems')
     );
-    let u3: (() => void) | null = null;
+    let u3 = () => {};
     if (isStaff) {
       u3 = onSnapshot(
         query(schoolCol('libraryLoans'), where('visibility', '==', 'school'), limit(300)),
         (snap) => setLoans(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LibraryLoan, 'id'>) }))),
         (err) => handleFirestoreError(err, OperationType.LIST, 'libraryLoans')
       );
+    } else {
+      setLoans([]);
     }
     return () => {
       u1();
       u2();
-      if (u3) u3();
+      u3();
     };
-  }, [isStaff]);
+  }, [canViewLibrary, isStaff]);
 
   const handleSaveBook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,6 +240,8 @@ export function LibraryInventoryModule() {
           </div>
         )}
       </div>
+
+      <ModuleAccessToggleBar moduleKey="library" />
 
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-4">

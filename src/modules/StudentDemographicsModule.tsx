@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { Camera, Download, Edit3, Plus, Trash2, X } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { CASTE_OPTIONS, GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { generateDocId, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
@@ -9,7 +10,7 @@ import { compressImageFile, exportRowsToCsv, softDeleteToTrash } from '../lib/ut
 import { Student, StudentCaste, StudentDemographic } from '../types/portal';
 
 export function StudentDemographicsModule() {
-  const { schoolProfile, isStaff, user, notify } = usePortal();
+  const { schoolProfile, isStaff, canViewStudents, user, notify } = usePortal();
   const [tab, setTab] = useState<'demographics' | 'individual'>('demographics');
   const [demos, setDemos] = useState<StudentDemographic[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -67,6 +68,11 @@ export function StudentDemographicsModule() {
   };
 
   useEffect(() => {
+    if (!canViewStudents) {
+      setDemos([]);
+      setStudents([]);
+      return;
+    }
     const qDemo = query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(30));
     const qStu = query(schoolCol('students'), where('visibility', '==', 'school'), limit(250));
 
@@ -95,7 +101,7 @@ export function StudentDemographicsModule() {
       u1();
       u2();
     };
-  }, []);
+  }, [canViewStudents]);
 
   const grand = demos.reduce(
     (acc, r) => ({
@@ -316,6 +322,8 @@ export function StudentDemographicsModule() {
           )}
         </div>
       </div>
+
+      <ModuleAccessToggleBar moduleKey="students" />
 
       {/* Tabs */}
       <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">

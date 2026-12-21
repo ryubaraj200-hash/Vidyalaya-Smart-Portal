@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { usePortal } from '../context/PortalContext';
 import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { exportRowsToCsv, limit, softDeleteToTrash } from '../lib/utils';
@@ -75,7 +76,7 @@ const PRESET_TEMPLATES = [
 ];
 
 export function CustomRecordsModule() {
-  const { user, isStaff, schoolProfile, notify } = usePortal();
+  const { user, isStaff, canViewCustomRecords, schoolProfile, notify } = usePortal();
 
   const [tables, setTables] = useState<CustomTableRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
@@ -91,6 +92,11 @@ export function CustomRecordsModule() {
   const [deleteTarget, setDeleteTarget] = useState<CustomTableRecord | null>(null);
 
   useEffect(() => {
+    if (!canViewCustomRecords) {
+      setTables([]);
+      setSelectedId('');
+      return;
+    }
     const q = query(
       schoolCol('customTables'),
       where('visibility', '==', 'school'),
@@ -110,7 +116,7 @@ export function CustomRecordsModule() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'customTables')
     );
     return () => unsub();
-  }, []);
+  }, [canViewCustomRecords]);
 
   const activeTable = tables.find((t) => t.id === selectedId) || null;
 
@@ -313,6 +319,8 @@ export function CustomRecordsModule() {
           </button>
         )}
       </div>
+
+      <ModuleAccessToggleBar moduleKey="custom_records" />
 
       {/* Quick Starters */}
       {isStaff && (

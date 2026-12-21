@@ -194,6 +194,10 @@ function PortalShell() {
     isDeveloper,
     canViewLetterhead,
     canViewSip,
+    canViewStudents,
+    canViewCalendar,
+    canViewCustomRecords,
+    canViewLibrary,
     viewAsRole,
     setViewAsRole,
     activeSchoolId,
@@ -243,7 +247,11 @@ function PortalShell() {
       (!item.headOrDevOnly || isAdminOrHead) &&
       (!item.staffOnly || isStaff) &&
       (item.id !== 'letterhead' || canViewLetterhead) &&
-      (item.id !== 'sip' || canViewSip)
+      (item.id !== 'sip' || canViewSip) &&
+      (item.id !== 'students' || canViewStudents) &&
+      (item.id !== 'calendar' || canViewCalendar) &&
+      (item.id !== 'custom_records' || canViewCustomRecords) &&
+      (item.id !== 'library_inventory' || canViewLibrary)
   );
   const currentNav = visibleNav.find((n) => n.id === activeMod) || visibleNav[0];
 
@@ -282,7 +290,16 @@ function PortalShell() {
       case 'staff':
         return <StaffDirectoryModule />;
       case 'students':
-        return <StudentDemographicsModule />;
+        return canViewStudents ? (
+          <StudentDemographicsModule />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+            <h2 className="text-base font-bold text-slate-900">Access Restricted (पहुँच बन्द गरिएको छ)</h2>
+            <p className="text-xs text-slate-600">
+              विद्यार्थी संख्या (Student Demographics) अहिले Head Teacher / Focal Person / Staff द्वारा अभिभावक र SMC/PTA का लागि बन्द गरिएको छ।
+            </p>
+          </div>
+        );
       case 'attendance':
         return <QrAttendanceModule />;
       case 'signed_leave':
@@ -292,13 +309,31 @@ function PortalShell() {
       case 'parent_result':
         return <ParentResultPortalModule />;
       case 'calendar':
-        return <AcademicCalendarModule />;
+        return canViewCalendar ? (
+          <AcademicCalendarModule />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+            <h2 className="text-base font-bold text-slate-900">Access Restricted (पहुँच बन्द गरिएको छ)</h2>
+            <p className="text-xs text-slate-600">
+              कार्यपात्रो (Academic Calendar) अहिले Head Teacher / Focal Person / Staff द्वारा अभिभावक र SMC/PTA का लागि बन्द गरिएको छ।
+            </p>
+          </div>
+        );
       case 'alerts':
         return <AlertsSchedulerModule />;
       case 'activities':
         return <ActivitiesModule />;
       case 'custom_records':
-        return <CustomRecordsModule />;
+        return canViewCustomRecords ? (
+          <CustomRecordsModule />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+            <h2 className="text-base font-bold text-slate-900">Access Restricted (पहुँच बन्द गरिएको छ)</h2>
+            <p className="text-xs text-slate-600">
+              Custom Records अहिले Head Teacher / Focal Person / Staff द्वारा अभिभावक र SMC/PTA का लागि बन्द गरिएको छ।
+            </p>
+          </div>
+        );
       case 'minutes':
         return <MeetingMinutesModule />;
       case 'support_dev':
@@ -306,7 +341,16 @@ function PortalShell() {
       case 'fees':
         return <FeesAccountingModule />;
       case 'library_inventory':
-        return <LibraryInventoryModule />;
+        return canViewLibrary ? (
+          <LibraryInventoryModule />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+            <h2 className="text-base font-bold text-slate-900">Access Restricted (पहुँच बन्द गरिएको छ)</h2>
+            <p className="text-xs text-slate-600">
+              पुस्तकालय र जिन्सी सूची (Library &amp; Inventory) अहिले Head Teacher / Focal Person / Staff द्वारा अभिभावक र SMC/PTA का लागि बन्द गरिएको छ।
+            </p>
+          </div>
+        );
       case 'certificates':
         return <CertificatesModule />;
       case 'parent_notifications':

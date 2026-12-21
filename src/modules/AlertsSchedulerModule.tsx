@@ -20,7 +20,7 @@ function cleanMobile(num?: string): string {
 }
 
 export function AlertsSchedulerModule() {
-  const { schoolProfile, notify } = usePortal();
+  const { schoolProfile, canViewCalendar, notify } = usePortal();
 
   const [events, setEvents] = useState<CalendarEventItem[]>([]);
   const [monthConfigs, setMonthConfigs] = useState<Record<number, number>>({});
@@ -37,60 +37,70 @@ export function AlertsSchedulerModule() {
   const activeYearBs = schoolProfile.academicYearBs || schoolProfile.currentYearBs || '2083';
 
   useEffect(() => {
-    const qEvents = query(
-      schoolCol('calendarEvents'),
-      where('visibility', '==', 'school'),
-      limit(300)
-    );
-    const u1 = onSnapshot(
-      qEvents,
-      (snap) => {
-        setEvents(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<CalendarEventItem, 'id'>),
-          }))
-        );
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'calendarEvents')
-    );
+    let u1 = () => {};
+    let u2 = () => {};
+    let u3 = () => {};
 
-    const qMonths = query(
-      schoolCol('calendarMonths'),
-      where('visibility', '==', 'school'),
-      limit(60)
-    );
-    const u2 = onSnapshot(
-      qMonths,
-      (snap) => {
-        const map: Record<number, number> = {};
-        snap.docs.forEach((d) => {
-          const data = d.data() as CalendarMonthConfig;
-          if (data.yearBs === activeYearBs) {
-            map[data.monthIndex] = data.totalDays;
-          }
-        });
-        setMonthConfigs(map);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'calendarMonths')
-    );
+    if (canViewCalendar) {
+      const qEvents = query(
+        schoolCol('calendarEvents'),
+        where('visibility', '==', 'school'),
+        limit(300)
+      );
+      u1 = onSnapshot(
+        qEvents,
+        (snap) => {
+          setEvents(
+            snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<CalendarEventItem, 'id'>),
+            }))
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'calendarEvents')
+      );
 
-    const qBar = query(
-      schoolCol('barshikotsavDays'),
-      where('visibility', '==', 'school'),
-      limit(50)
-    );
-    const u3 = onSnapshot(
-      qBar,
-      (snap) => {
-        setBarshikotsavDays(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<BarshikotsavDay, 'id'>) }))
-            .sort((a, b) => a.dayOrder - b.dayOrder)
-        );
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'barshikotsavDays')
-    );
+      const qMonths = query(
+        schoolCol('calendarMonths'),
+        where('visibility', '==', 'school'),
+        limit(60)
+      );
+      u2 = onSnapshot(
+        qMonths,
+        (snap) => {
+          const map: Record<number, number> = {};
+          snap.docs.forEach((d) => {
+            const data = d.data() as CalendarMonthConfig;
+            if (data.yearBs === activeYearBs) {
+              map[data.monthIndex] = data.totalDays;
+            }
+          });
+          setMonthConfigs(map);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'calendarMonths')
+      );
+
+      const qBar = query(
+        schoolCol('barshikotsavDays'),
+        where('visibility', '==', 'school'),
+        limit(50)
+      );
+      u3 = onSnapshot(
+        qBar,
+        (snap) => {
+          setBarshikotsavDays(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<BarshikotsavDay, 'id'>) }))
+              .sort((a, b) => a.dayOrder - b.dayOrder)
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'barshikotsavDays')
+      );
+    } else {
+      setEvents([]);
+      setMonthConfigs({});
+      setBarshikotsavDays([]);
+    }
 
     const qStaff = query(
       schoolCol('staff'),
@@ -129,7 +139,7 @@ export function AlertsSchedulerModule() {
       u4();
       u5();
     };
-  }, [activeYearBs]);
+  }, [activeYearBs, canViewCalendar]);
 
   const toDayOfYear = (mIdx: number, day: number): number => {
     let total = 0;

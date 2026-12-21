@@ -50,6 +50,10 @@ interface PortalContextValue {
   isAdminOrHead: boolean;
   canViewLetterhead: boolean;
   canViewSip: boolean;
+  canViewStudents: boolean;
+  canViewCalendar: boolean;
+  canViewCustomRecords: boolean;
+  canViewLibrary: boolean;
   pendingInviteToken: string | null;
   activeSchoolId: string;
   switchDeveloperSchool: (schoolId: string) => void;
@@ -539,6 +543,22 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     isStaff ||
     (isApproved && effectiveRole === 'parent' && Boolean(schoolProfile.allowParentsSip)) ||
     (isApproved && isSmcOrPta && Boolean(schoolProfile.allowSmcPtaSip));
+  const canViewStudents =
+    isStaff ||
+    (isApproved && effectiveRole === 'parent' && Boolean(schoolProfile.allowParentsStudents)) ||
+    (isApproved && isSmcOrPta && Boolean(schoolProfile.allowSmcPtaStudents));
+  const canViewCalendar =
+    isStaff ||
+    (isApproved && effectiveRole === 'parent' && Boolean(schoolProfile.allowParentsCalendar)) ||
+    (isApproved && isSmcOrPta && Boolean(schoolProfile.allowSmcPtaCalendar));
+  const canViewCustomRecords =
+    isStaff ||
+    (isApproved && effectiveRole === 'parent' && Boolean(schoolProfile.allowParentsCustomRecords)) ||
+    (isApproved && isSmcOrPta && Boolean(schoolProfile.allowSmcPtaCustomRecords));
+  const canViewLibrary =
+    isStaff ||
+    (isApproved && effectiveRole === 'parent' && Boolean(schoolProfile.allowParentsLibrary)) ||
+    (isApproved && isSmcOrPta && Boolean(schoolProfile.allowSmcPtaLibrary));
 
   const allSubjects = Array.from(new Set([...DEFAULT_SUBJECTS, ...customSubjects]));
 
@@ -557,6 +577,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         isAdminOrHead,
         canViewLetterhead,
         canViewSip,
+        canViewStudents,
+        canViewCalendar,
+        canViewCustomRecords,
+        canViewLibrary,
         pendingInviteToken,
         activeSchoolId,
         switchDeveloperSchool,

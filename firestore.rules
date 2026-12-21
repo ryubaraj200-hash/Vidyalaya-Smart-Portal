@@ -238,6 +238,8 @@ service cloud.firestore {
           'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
           'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
           'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+          'allowParentsStudents', 'allowSmcPtaStudents', 'allowParentsCalendar', 'allowSmcPtaCalendar',
+          'allowParentsCustomRecords', 'allowSmcPtaCustomRecords', 'allowParentsLibrary', 'allowSmcPtaLibrary',
           'infrastructure', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && isNonEmptyStr(d.schoolNameNp, 200)
@@ -261,6 +263,14 @@ service cloud.firestore {
         && (!('allowSmcPtaLetterhead' in d) || d.allowSmcPtaLetterhead is bool)
         && (!('allowParentsSip' in d) || d.allowParentsSip is bool)
         && (!('allowSmcPtaSip' in d) || d.allowSmcPtaSip is bool)
+        && (!('allowParentsStudents' in d) || d.allowParentsStudents is bool)
+        && (!('allowSmcPtaStudents' in d) || d.allowSmcPtaStudents is bool)
+        && (!('allowParentsCalendar' in d) || d.allowParentsCalendar is bool)
+        && (!('allowSmcPtaCalendar' in d) || d.allowSmcPtaCalendar is bool)
+        && (!('allowParentsCustomRecords' in d) || d.allowParentsCustomRecords is bool)
+        && (!('allowSmcPtaCustomRecords' in d) || d.allowSmcPtaCustomRecords is bool)
+        && (!('allowParentsLibrary' in d) || d.allowParentsLibrary is bool)
+        && (!('allowSmcPtaLibrary' in d) || d.allowSmcPtaLibrary is bool)
         && (!('infrastructure' in d) || d.infrastructure is map)
         && (!('updatedBy' in d) || isStr(d.updatedBy, 128))
         && d.createdAt is timestamp
@@ -284,6 +294,26 @@ service cloud.firestore {
         || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsSip'))
         || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaSip'));
     }
+    function canViewStudents() {
+      return isStaff()
+        || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsStudents'))
+        || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaStudents'));
+    }
+    function canViewCalendar() {
+      return isStaff()
+        || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsCalendar'))
+        || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaCalendar'));
+    }
+    function canViewCustomRecords() {
+      return isStaff()
+        || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsCustomRecords'))
+        || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaCustomRecords'));
+    }
+    function canViewLibrary() {
+      return isStaff()
+        || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsLibrary'))
+        || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaLibrary'));
+    }
     function schoolProfileDocOf(sid) {
       return get(/databases/$(database)/documents/schools/$(sid)/schoolProfile/main).data;
     }
@@ -302,6 +332,26 @@ service cloud.firestore {
         || (isSchoolMemberOf(sid) && myRole() == 'parent' && hasProfileFlagOf(sid, 'allowParentsSip'))
         || (isSchoolMemberOf(sid) && myRole() in ['smc', 'pta'] && hasProfileFlagOf(sid, 'allowSmcPtaSip'));
     }
+    function canViewStudentsOf(sid) {
+      return isStaffOf(sid)
+        || (isSchoolMemberOf(sid) && myRole() == 'parent' && hasProfileFlagOf(sid, 'allowParentsStudents'))
+        || (isSchoolMemberOf(sid) && myRole() in ['smc', 'pta'] && hasProfileFlagOf(sid, 'allowSmcPtaStudents'));
+    }
+    function canViewCalendarOf(sid) {
+      return isStaffOf(sid)
+        || (isSchoolMemberOf(sid) && myRole() == 'parent' && hasProfileFlagOf(sid, 'allowParentsCalendar'))
+        || (isSchoolMemberOf(sid) && myRole() in ['smc', 'pta'] && hasProfileFlagOf(sid, 'allowSmcPtaCalendar'));
+    }
+    function canViewCustomRecordsOf(sid) {
+      return isStaffOf(sid)
+        || (isSchoolMemberOf(sid) && myRole() == 'parent' && hasProfileFlagOf(sid, 'allowParentsCustomRecords'))
+        || (isSchoolMemberOf(sid) && myRole() in ['smc', 'pta'] && hasProfileFlagOf(sid, 'allowSmcPtaCustomRecords'));
+    }
+    function canViewLibraryOf(sid) {
+      return isStaffOf(sid)
+        || (isSchoolMemberOf(sid) && myRole() == 'parent' && hasProfileFlagOf(sid, 'allowParentsLibrary'))
+        || (isSchoolMemberOf(sid) && myRole() in ['smc', 'pta'] && hasProfileFlagOf(sid, 'allowSmcPtaLibrary'));
+    }
     match /schoolProfile/{profileId} {
       allow get: if isValidId(profileId) && isSchoolMember();
       allow list: if isSchoolMember() && existing().iemisCode is string;
@@ -319,10 +369,14 @@ service cloud.firestore {
             'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
             'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
             'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+            'allowParentsStudents', 'allowSmcPtaStudents', 'allowParentsCalendar', 'allowSmcPtaCalendar',
+            'allowParentsCustomRecords', 'allowSmcPtaCustomRecords', 'allowParentsLibrary', 'allowSmcPtaLibrary',
             'infrastructure', 'updatedBy', 'updatedAt'
           ])) ||
           (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
             'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+            'allowParentsStudents', 'allowSmcPtaStudents', 'allowParentsCalendar', 'allowSmcPtaCalendar',
+            'allowParentsCustomRecords', 'allowSmcPtaCustomRecords', 'allowParentsLibrary', 'allowSmcPtaLibrary',
             'updatedBy', 'updatedAt'
           ]))
         );
@@ -675,8 +729,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /studentDemographics/{demoId} {
-      allow get: if isValidId(demoId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(demoId) && canViewStudents();
+      allow list: if canViewStudents() && existing().visibility == 'school';
       allow create: if isValidId(demoId) && isStaff()
         && isValidDemographic(incoming())
         && incoming().createdBy == request.auth.uid
@@ -949,8 +1003,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /calendarMonths/{monthDocId} {
-      allow get: if isValidId(monthDocId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(monthDocId) && canViewCalendar();
+      allow list: if canViewCalendar() && existing().visibility == 'school';
       allow create: if isValidId(monthDocId) && isStaff()
         && isValidCalendarMonth(incoming())
         && incoming().createdAt == request.time
@@ -984,8 +1038,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /calendarEvents/{eventId} {
-      allow get: if isValidId(eventId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(eventId) && canViewCalendar();
+      allow list: if canViewCalendar() && existing().visibility == 'school';
       allow create: if isValidId(eventId) && isStaff()
         && isValidCalendarEvent(incoming())
         && incoming().createdBy == request.auth.uid
@@ -1016,8 +1070,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /barshikotsavDays/{dayId} {
-      allow get: if isValidId(dayId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(dayId) && canViewCalendar();
+      allow list: if canViewCalendar() && existing().visibility == 'school';
       allow create: if isValidId(dayId) && isStaff()
         && isValidBarshikotsavDay(incoming())
         && incoming().createdBy == request.auth.uid
@@ -1086,8 +1140,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /customTables/{tableId} {
-      allow get: if isValidId(tableId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(tableId) && canViewCustomRecords();
+      allow list: if canViewCustomRecords() && existing().visibility == 'school';
       allow create: if isValidId(tableId) && isStaff()
         && isValidCustomTable(incoming())
         && incoming().createdBy == request.auth.uid
@@ -1256,8 +1310,8 @@ service cloud.firestore {
 
     // Module 20: Library Books (School read, Staff write)
     match /libraryBooks/{bookId} {
-      allow get: if isValidId(bookId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(bookId) && canViewLibrary();
+      allow list: if canViewLibrary() && existing().visibility == 'school';
       allow create: if isValidId(bookId) && isStaff()
         && incoming().visibility == 'school'
         && incoming().createdBy == request.auth.uid
@@ -1293,8 +1347,8 @@ service cloud.firestore {
 
     // Module 20: Inventory / Jinsi Khata (School read, Staff write)
     match /inventoryItems/{itemId} {
-      allow get: if isValidId(itemId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(itemId) && canViewLibrary();
+      allow list: if canViewLibrary() && existing().visibility == 'school';
       allow create: if isValidId(itemId) && isStaff()
         && incoming().visibility == 'school'
         && incoming().createdBy == request.auth.uid
@@ -1471,10 +1525,14 @@ service cloud.firestore {
               'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
               'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
               'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+              'allowParentsStudents', 'allowSmcPtaStudents', 'allowParentsCalendar', 'allowSmcPtaCalendar',
+              'allowParentsCustomRecords', 'allowSmcPtaCustomRecords', 'allowParentsLibrary', 'allowSmcPtaLibrary',
               'infrastructure', 'updatedBy', 'updatedAt'
             ])) ||
             (isStaffOf(schoolId) && incoming().diff(existing()).affectedKeys().hasOnly([
               'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+              'allowParentsStudents', 'allowSmcPtaStudents', 'allowParentsCalendar', 'allowSmcPtaCalendar',
+              'allowParentsCustomRecords', 'allowSmcPtaCustomRecords', 'allowParentsLibrary', 'allowSmcPtaLibrary',
               'updatedBy', 'updatedAt'
             ]))
           );
@@ -1634,8 +1692,8 @@ service cloud.firestore {
         allow delete: if isValidId(subjectId) && isStaffOf(schoolId);
       }
       match /studentDemographics/{demoId} {
-        allow get: if isValidId(demoId) && isSchoolMemberOf(schoolId);
-        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow get: if isValidId(demoId) && canViewStudentsOf(schoolId);
+        allow list: if canViewStudentsOf(schoolId) && existing().visibility == 'school';
         allow create: if isValidId(demoId) && isStaffOf(schoolId)
           && isValidDemographic(incoming())
           && incoming().createdBy == request.auth.uid
@@ -1753,8 +1811,8 @@ service cloud.firestore {
         allow delete: if isValidId(sheetId) && (isDeveloper() || (isHeadOf(schoolId) && existing().isLocked == false));
       }
       match /calendarMonths/{monthDocId} {
-        allow get: if isValidId(monthDocId) && isSchoolMemberOf(schoolId);
-        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow get: if isValidId(monthDocId) && canViewCalendarOf(schoolId);
+        allow list: if canViewCalendarOf(schoolId) && existing().visibility == 'school';
         allow create: if isValidId(monthDocId) && isStaffOf(schoolId)
           && isValidCalendarMonth(incoming())
           && incoming().createdAt == request.time
@@ -1767,8 +1825,8 @@ service cloud.firestore {
         allow delete: if isValidId(monthDocId) && isDeveloper();
       }
       match /calendarEvents/{eventId} {
-        allow get: if isValidId(eventId) && isSchoolMemberOf(schoolId);
-        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow get: if isValidId(eventId) && canViewCalendarOf(schoolId);
+        allow list: if canViewCalendarOf(schoolId) && existing().visibility == 'school';
         allow create: if isValidId(eventId) && isStaffOf(schoolId)
           && isValidCalendarEvent(incoming())
           && incoming().createdBy == request.auth.uid
@@ -1783,8 +1841,8 @@ service cloud.firestore {
         allow delete: if isValidId(eventId) && isStaffOf(schoolId);
       }
       match /barshikotsavDays/{dayId} {
-        allow get: if isValidId(dayId) && isSchoolMemberOf(schoolId);
-        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow get: if isValidId(dayId) && canViewCalendarOf(schoolId);
+        allow list: if canViewCalendarOf(schoolId) && existing().visibility == 'school';
         allow create: if isValidId(dayId) && isStaffOf(schoolId)
           && isValidBarshikotsavDay(incoming())
           && incoming().createdBy == request.auth.uid
@@ -1815,8 +1873,8 @@ service cloud.firestore {
         allow delete: if isValidId(actId) && isStaffOf(schoolId);
       }
       match /customTables/{tableId} {
-        allow get: if isValidId(tableId) && isSchoolMemberOf(schoolId);
-        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow get: if isValidId(tableId) && canViewCustomRecordsOf(schoolId);
+        allow list: if canViewCustomRecordsOf(schoolId) && existing().visibility == 'school';
         allow create: if isValidId(tableId) && isStaffOf(schoolId)
           && isValidCustomTable(incoming())
           && incoming().createdBy == request.auth.uid
@@ -1896,8 +1954,8 @@ service cloud.firestore {
         allow delete: if isValidId(entryId) && isStaffOf(schoolId);
       }
       match /libraryBooks/{bookId} {
-        allow get: if isValidId(bookId) && isSchoolMemberOf(schoolId);
-        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow get: if isValidId(bookId) && canViewLibraryOf(schoolId);
+        allow list: if canViewLibraryOf(schoolId) && existing().visibility == 'school';
         allow create: if isValidId(bookId) && isStaffOf(schoolId)
           && incoming().visibility == 'school'
           && incoming().createdBy == request.auth.uid
@@ -1929,8 +1987,8 @@ service cloud.firestore {
         allow delete: if isValidId(loanId) && isStaffOf(schoolId);
       }
       match /inventoryItems/{itemId} {
-        allow get: if isValidId(itemId) && isSchoolMemberOf(schoolId);
-        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow get: if isValidId(itemId) && canViewLibraryOf(schoolId);
+        allow list: if canViewLibraryOf(schoolId) && existing().visibility == 'school';
         allow create: if isValidId(itemId) && isStaffOf(schoolId)
           && incoming().visibility == 'school'
           && incoming().createdBy == request.auth.uid
