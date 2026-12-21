@@ -312,6 +312,10 @@ export interface Student {
   caste: StudentCaste;
   guardianName?: string;
   guardianMobile?: string;
+  registrationNo?: string;
+  symbolNo?: string;
+  iemisStudentNo?: string;
+  photoDataUrl?: string;
   academicYearBs?: string;
   createdBy: string;
   visibility: 'school';

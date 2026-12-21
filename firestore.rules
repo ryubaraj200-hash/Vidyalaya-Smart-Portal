@@ -694,7 +694,7 @@ service cloud.firestore {
     // Module 8/9: Individual Students
     function isValidStudent(d) {
       return d.keys().hasAll(['studentCode', 'fullName', 'grade', 'rollNo', 'gender', 'caste', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'academicYearBs', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'registrationNo', 'symbolNo', 'iemisStudentNo', 'photoDataUrl', 'academicYearBs', 'createdBy', 'visibility', 'createdAt', 'updatedAt'])
         && isNonEmptyStr(d.studentCode, 60)
         && isNonEmptyStr(d.fullName, 140)
         && (!('fullNameNp' in d) || isStr(d.fullNameNp, 140))
@@ -704,6 +704,10 @@ service cloud.firestore {
         && d.caste in ['Adibasi/Janajati', 'Dalit', 'Brahmin', 'Chhetri', 'Others']
         && (!('guardianName' in d) || isStr(d.guardianName, 140))
         && (!('guardianMobile' in d) || isStr(d.guardianMobile, 40))
+        && (!('registrationNo' in d) || isStr(d.registrationNo, 60))
+        && (!('symbolNo' in d) || isStr(d.symbolNo, 60))
+        && (!('iemisStudentNo' in d) || isStr(d.iemisStudentNo, 60))
+        && (!('photoDataUrl' in d) || isStr(d.photoDataUrl, 150000))
         && (!('academicYearBs' in d) || isStr(d.academicYearBs, 20))
         && isValidId(d.createdBy)
         && d.visibility == 'school'
@@ -723,7 +727,7 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'academicYearBs', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'registrationNo', 'symbolNo', 'iemisStudentNo', 'photoDataUrl', 'academicYearBs', 'updatedAt']);
       allow delete: if isValidId(studentId) && isStaff();
     }
 
@@ -1658,7 +1662,7 @@ service cloud.firestore {
           && incoming().createdBy == existing().createdBy
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'academicYearBs', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'registrationNo', 'symbolNo', 'iemisStudentNo', 'photoDataUrl', 'academicYearBs', 'updatedAt']);
         allow delete: if isValidId(studentId) && isStaffOf(schoolId);
       }
       match /attendance/{attId} {

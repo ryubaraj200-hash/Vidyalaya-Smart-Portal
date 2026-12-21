@@ -12,12 +12,13 @@ import {
   Send,
   StopCircle,
   Unlock,
+  User as UserIcon,
   XCircle,
 } from 'lucide-react';
 import { BS_MONTHS, GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { generateDocId, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
-import { exportRowsToCsv, playConfirmationChime } from '../lib/utils';
+import { compressImageFile, exportRowsToCsv, playConfirmationChime } from '../lib/utils';
 import {
   AttendanceMark,
   AttendanceMonth,
@@ -383,6 +384,24 @@ export function QrAttendanceModule() {
     ? students.filter((s) => s.id === singleCardId)
     : classStudents;
 
+  const handleCardPhotoUpload = async (stu: Student, file: File | null) => {
+    if (!file || !isStaff) return;
+    try {
+      const dataUrl = await compressImageFile(file, 260, 0.72);
+      if (dataUrl.length > 140000) {
+        notify('तस्बिर अलि ठूलो भयो। कृपया सानो साइजको फोटो छान्नुहोस्।', 'error');
+        return;
+      }
+      await updateDoc(schoolDoc('students', stu.id), {
+        photoDataUrl: dataUrl,
+        updatedAt: serverTimestamp(),
+      });
+      notify(`${stu.fullName} को ID Card फोटो अपडेट भयो!`, 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `students/${stu.id}`);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
@@ -694,20 +713,63 @@ export function QrAttendanceModule() {
                   <p className="text-xs font-bold">{schoolProfile.schoolNameEn}</p>
                   <p className="text-[10px] text-slate-300">Student QR ID Card · AY {schoolProfile.academicYearBs}</p>
                 </div>
-                <div className="p-4 flex items-center gap-4">
-                  <div className="w-24 h-24 shrink-0 border border-slate-200 rounded-lg p-1 bg-white flex items-center justify-center">
+                <div className="p-4 flex items-start gap-3">
+                  {/* Student Passport Photo */}
+                  <div className="shrink-0 flex flex-col items-center gap-1">
+                    <div className="w-[72px] h-[86px] rounded-lg border-2 border-[#0f2744]/20 bg-slate-100 overflow-hidden flex items-center justify-center">
+                      {stu.photoDataUrl ? (
+                        <img
+                          src={stu.photoDataUrl}
+                          alt={stu.fullName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <UserIcon className="w-8 h-8 text-slate-300" />
+                      )}
+                    </div>
+                    {isStaff && (
+                      <label className="no-print inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-[#0f2744] cursor-pointer">
+                        <Camera className="w-2.5 h-2.5" />
+                        <span>{stu.photoDataUrl ? 'Change' : 'Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            e.target.value = '';
+                            void handleCardPhotoUpload(stu, f);
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  {/* Student Details */}
+                  <div className="min-w-0 flex-1 text-[11px] space-y-0.5">
+                    <p className="font-bold text-slate-900 text-sm leading-tight truncate">{stu.fullName}</p>
+                    {stu.fullNameNp && <p className="text-slate-600 font-devanagari text-[11px] truncate">{stu.fullNameNp}</p>}
+                    <p className="text-slate-700 font-medium tabular-nums">{stu.grade} · Roll {stu.rollNo}</p>
+                    <p className="font-mono text-[#9f1239] font-semibold truncate">ID: {stu.studentCode}</p>
+                    {stu.registrationNo && (
+                      <p className="font-mono text-slate-700 truncate">Reg: {stu.registrationNo}</p>
+                    )}
+                    {stu.symbolNo && (
+                      <p className="font-mono text-slate-700 truncate">Sym: {stu.symbolNo}</p>
+                    )}
+                    {stu.iemisStudentNo && (
+                      <p className="font-mono text-slate-700 truncate">IEMIS: {stu.iemisStudentNo}</p>
+                    )}
+                    <p className="text-slate-500 truncate pt-0.5">Guardian: {stu.guardianName || '—'}</p>
+                  </div>
+
+                  {/* Scannable QR Code */}
+                  <div className="w-[74px] h-[74px] shrink-0 border border-slate-200 rounded-lg p-1 bg-white flex items-center justify-center">
                     {qrMap[stu.id] ? (
                       <img src={qrMap[stu.id]} alt={`QR code for ${stu.fullName}`} className="w-full h-full object-contain" />
                     ) : (
-                      <QrCode className="w-8 h-8 text-slate-300" />
+                      <QrCode className="w-7 h-7 text-slate-300" />
                     )}
-                  </div>
-                  <div className="min-w-0 flex-1 text-xs space-y-1">
-                    <p className="font-bold text-slate-900 text-sm truncate">{stu.fullName}</p>
-                    {stu.fullNameNp && <p className="text-slate-600 font-devanagari truncate">{stu.fullNameNp}</p>}
-                    <p className="text-slate-700 tabular-nums">{stu.grade} · Roll {stu.rollNo}</p>
-                    <p className="font-mono text-[#9f1239] font-semibold">{stu.studentCode}</p>
-                    <p className="text-slate-500 truncate">Guardian: {stu.guardianName || '—'}</p>
                   </div>
                 </div>
                 <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500 no-print">

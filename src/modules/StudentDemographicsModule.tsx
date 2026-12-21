@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
-import { Download, Edit3, Plus, Trash2, X } from 'lucide-react';
+import { Camera, Download, Edit3, Plus, Trash2, X } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CASTE_OPTIONS, GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { generateDocId, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
-import { exportRowsToCsv, softDeleteToTrash } from '../lib/utils';
+import { compressImageFile, exportRowsToCsv, softDeleteToTrash } from '../lib/utils';
 import { Student, StudentCaste, StudentDemographic } from '../types/portal';
 
 export function StudentDemographicsModule() {
@@ -41,7 +41,30 @@ export function StudentDemographicsModule() {
     caste: 'Adibasi/Janajati' as StudentCaste,
     guardianName: '',
     guardianMobile: '',
+    registrationNo: '',
+    symbolNo: '',
+    iemisStudentNo: '',
+    photoDataUrl: '',
   });
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const handlePhotoUpload = async (file: File | null) => {
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await compressImageFile(file, 260, 0.72);
+      if (dataUrl.length > 140000) {
+        notify('तस्बिर अलि ठूलो भयो। कृपया सानो साइजको फोटो छान्नुहोस्।', 'error');
+        return;
+      }
+      setStuForm((prev) => ({ ...prev, photoDataUrl: dataUrl }));
+      notify('विद्यार्थीको फोटो तयार भयो!', 'success');
+    } catch {
+      notify('फोटो लोड गर्न सकिएन। JPG वा PNG छान्नुहोस्।', 'error');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   useEffect(() => {
     const qDemo = query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(30));
@@ -143,6 +166,10 @@ export function StudentDemographicsModule() {
       caste: stuForm.caste,
       guardianName: stuForm.guardianName.trim(),
       guardianMobile: stuForm.guardianMobile.trim(),
+      registrationNo: stuForm.registrationNo.trim().slice(0, 60),
+      symbolNo: stuForm.symbolNo.trim().slice(0, 60),
+      iemisStudentNo: stuForm.iemisStudentNo.trim().slice(0, 60),
+      photoDataUrl: stuForm.photoDataUrl || '',
       academicYearBs: schoolProfile.academicYearBs,
     };
     try {
@@ -273,6 +300,10 @@ export function StudentDemographicsModule() {
                     caste: 'Adibasi/Janajati',
                     guardianName: '',
                     guardianMobile: '',
+                    registrationNo: '',
+                    symbolNo: '',
+                    iemisStudentNo: '',
+                    photoDataUrl: '',
                   });
                   setShowStuForm(true);
                 }
@@ -471,6 +502,49 @@ export function StudentDemographicsModule() {
                 </select>
                 <input placeholder="Guardian Name" value={stuForm.guardianName} onChange={(e) => setStuForm({ ...stuForm, guardianName: e.target.value })} className="px-3 py-2 text-sm border border-slate-300 rounded-lg" />
                 <input placeholder="Guardian Mobile" value={stuForm.guardianMobile} onChange={(e) => setStuForm({ ...stuForm, guardianMobile: e.target.value })} className="px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+                <input placeholder="Registration No. (रजिस्ट्रेसन नं.)" maxLength={60} value={stuForm.registrationNo} onChange={(e) => setStuForm({ ...stuForm, registrationNo: e.target.value })} className="px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+                <input placeholder="Symbol No. (सिम्बोल नं.)" maxLength={60} value={stuForm.symbolNo} onChange={(e) => setStuForm({ ...stuForm, symbolNo: e.target.value })} className="px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+                <input placeholder="Student IEMIS No. (विद्यार्थी IEMIS नं.)" maxLength={60} value={stuForm.iemisStudentNo} onChange={(e) => setStuForm({ ...stuForm, iemisStudentNo: e.target.value })} className="px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+              </div>
+              <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100">
+                <div className="w-16 h-20 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                  {stuForm.photoDataUrl ? (
+                    <img src={stuForm.photoDataUrl} alt="Student portrait preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <Camera className="w-6 h-6 text-slate-400" />
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-700 font-devanagari">
+                    विद्यार्थीको पासपोर्ट फोटो (ID Card को लागि)
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+                      <Camera className="w-3.5 h-3.5" />
+                      {uploadingPhoto ? 'अपलोड हुँदैछ...' : stuForm.photoDataUrl ? 'फोटो बदल्नुहोस्' : 'फोटो अपलोड गर्नुहोस्'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploadingPhoto}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null;
+                          e.target.value = '';
+                          void handlePhotoUpload(f);
+                        }}
+                      />
+                    </label>
+                    {stuForm.photoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setStuForm((prev) => ({ ...prev, photoDataUrl: '' }))}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
+                      >
+                        हटाउनुहोस्
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setShowStuForm(false)} className="px-4 py-2 text-sm bg-slate-100 rounded-lg">Cancel</button>
@@ -497,8 +571,28 @@ export function StudentDemographicsModule() {
                     <tr key={s.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-mono text-xs text-[#0f2744] font-semibold">{s.studentCode}</td>
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{s.fullName}</p>
-                        {s.fullNameNp && <p className="text-xs text-slate-500 font-devanagari">{s.fullNameNp}</p>}
+                        <div className="flex items-center gap-2.5">
+                          {s.photoDataUrl ? (
+                            <img src={s.photoDataUrl} alt={s.fullName} className="w-9 h-10 rounded object-cover border border-slate-200 shrink-0" />
+                          ) : (
+                            <div className="w-9 h-10 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-400 shrink-0">
+                              {s.fullName.slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <p className="font-semibold text-slate-900">{s.fullName}</p>
+                            {s.fullNameNp && <p className="text-xs text-slate-500 font-devanagari">{s.fullNameNp}</p>}
+                            {(s.registrationNo || s.symbolNo || s.iemisStudentNo) && (
+                              <p className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                {[
+                                  s.registrationNo ? `Reg: ${s.registrationNo}` : '',
+                                  s.symbolNo ? `Sym: ${s.symbolNo}` : '',
+                                  s.iemisStudentNo ? `IEMIS: ${s.iemisStudentNo}` : '',
+                                ].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-slate-700 tabular-nums">{s.grade} · Roll {s.rollNo}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">{s.gender} · {s.caste}</td>
@@ -518,6 +612,10 @@ export function StudentDemographicsModule() {
                                 caste: s.caste,
                                 guardianName: s.guardianName || '',
                                 guardianMobile: s.guardianMobile || '',
+                                registrationNo: s.registrationNo || '',
+                                symbolNo: s.symbolNo || '',
+                                iemisStudentNo: s.iemisStudentNo || '',
+                                photoDataUrl: s.photoDataUrl || '',
                               });
                               setShowStuForm(true);
                             }}
