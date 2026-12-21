@@ -19,13 +19,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { usePortal } from '../context/PortalContext';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
 import { SipAction, SipActionStatus, SipSection, StudentDemographic } from '../types/portal';
 
 export function SipModule() {
-  const { schoolProfile, isStaff, isDeveloper, user, notify } = usePortal();
+  const { schoolProfile, isStaff, isDeveloper, canViewSip, user, notify } = usePortal();
   const [sections, setSections] = useState<SipSection[]>([]);
   const [actions, setActions] = useState<SipAction[]>([]);
   const [editingSec, setEditingSec] = useState<SipSection | null>(null);
@@ -47,6 +48,7 @@ export function SipModule() {
   });
 
   useEffect(() => {
+    if (!canViewSip) return;
     const qSec = query(collection(db, 'sipPlans'), where('visibility', '==', 'school'), limit(30));
     const qAct = query(collection(db, 'sipActions'), where('visibility', '==', 'school'), limit(100));
 
@@ -74,7 +76,7 @@ export function SipModule() {
       u1();
       u2();
     };
-  }, []);
+  }, [canViewSip]);
 
   const handleAutoGenerateSip = async () => {
     if (!user || !isStaff) return;
@@ -266,6 +268,8 @@ export function SipModule() {
           )}
         </div>
       </div>
+
+      <ModuleAccessToggleBar moduleKey="sip" />
 
       {/* Print Header */}
       <div className="print-only text-center pb-4 border-b-2 border-[#0f2744] mb-6">

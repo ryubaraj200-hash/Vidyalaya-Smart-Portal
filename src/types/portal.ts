@@ -72,6 +72,10 @@ export interface SchoolProfile {
   academicYearBs: string;
   fiscalYearBs: string;
   infrastructure: InfrastructureData;
+  allowParentsLetterhead?: boolean;
+  allowSmcPtaLetterhead?: boolean;
+  allowParentsSip?: boolean;
+  allowSmcPtaSip?: boolean;
   updatedBy?: string;
   createdAt?: unknown;
   updatedAt?: unknown;

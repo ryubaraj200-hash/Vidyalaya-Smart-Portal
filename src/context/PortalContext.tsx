@@ -46,6 +46,8 @@ interface PortalContextValue {
   isDeveloper: boolean;
   isStaff: boolean;
   isAdminOrHead: boolean;
+  canViewLetterhead: boolean;
+  canViewSip: boolean;
   viewAsRole: UserRole | null;
   setViewAsRole: (role: UserRole | null) => void;
   schoolProfile: SchoolProfile;
@@ -246,6 +248,15 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const effectiveRole: UserRole = isDeveloper && viewAsRole ? viewAsRole : actualRole;
   const isStaff = isApproved && (effectiveRole === 'developer' || effectiveRole === 'head_teacher' || effectiveRole === 'teacher');
   const isAdminOrHead = isApproved && (effectiveRole === 'developer' || effectiveRole === 'head_teacher');
+  const isSmcOrPta = effectiveRole === 'smc' || effectiveRole === 'pta';
+  const canViewLetterhead =
+    isStaff ||
+    (isApproved && effectiveRole === 'parent' && Boolean(schoolProfile.allowParentsLetterhead)) ||
+    (isApproved && isSmcOrPta && Boolean(schoolProfile.allowSmcPtaLetterhead));
+  const canViewSip =
+    isStaff ||
+    (isApproved && effectiveRole === 'parent' && Boolean(schoolProfile.allowParentsSip)) ||
+    (isApproved && isSmcOrPta && Boolean(schoolProfile.allowSmcPtaSip));
 
   const allSubjects = Array.from(new Set([...DEFAULT_SUBJECTS, ...customSubjects]));
 
@@ -262,6 +273,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         isDeveloper,
         isStaff,
         isAdminOrHead,
+        canViewLetterhead,
+        canViewSip,
         viewAsRole,
         setViewAsRole,
         schoolProfile,

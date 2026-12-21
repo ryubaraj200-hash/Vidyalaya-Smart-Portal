@@ -133,6 +133,7 @@ service cloud.firestore {
           'schoolNameNp', 'schoolNameEn', 'province', 'district', 'palika', 'ward',
           'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
           'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
+          'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
           'infrastructure', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && isNonEmptyStr(d.schoolNameNp, 200)
@@ -152,10 +153,32 @@ service cloud.firestore {
         && (!('email' in d) || isStr(d.email, 160))
         && (!('motto' in d) || isStr(d.motto, 200))
         && (!('logoDataUrl' in d) || isStr(d.logoDataUrl, 250000))
+        && (!('allowParentsLetterhead' in d) || d.allowParentsLetterhead is bool)
+        && (!('allowSmcPtaLetterhead' in d) || d.allowSmcPtaLetterhead is bool)
+        && (!('allowParentsSip' in d) || d.allowParentsSip is bool)
+        && (!('allowSmcPtaSip' in d) || d.allowSmcPtaSip is bool)
         && (!('infrastructure' in d) || d.infrastructure is map)
         && (!('updatedBy' in d) || isStr(d.updatedBy, 128))
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
+    }
+    function schoolProfileDoc() {
+      return get(/databases/$(database)/documents/schoolProfile/main).data;
+    }
+    function hasProfileFlag(flag) {
+      return exists(/databases/$(database)/documents/schoolProfile/main)
+        && (flag in schoolProfileDoc())
+        && schoolProfileDoc()[flag] == true;
+    }
+    function canReadLetterhead() {
+      return isStaff()
+        || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsLetterhead'))
+        || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaLetterhead'));
+    }
+    function canReadSip() {
+      return isStaff()
+        || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsSip'))
+        || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaSip'));
     }
     match /schoolProfile/{profileId} {
       allow get: if isValidId(profileId) && isSchoolMember();
@@ -164,16 +187,23 @@ service cloud.firestore {
         && isValidSchoolProfile(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isValidId(profileId) && isAdminOrHead()
+      allow update: if isValidId(profileId)
         && isValidSchoolProfile(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'schoolNameNp', 'schoolNameEn', 'province', 'district', 'palika', 'ward',
-          'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
-          'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
-          'infrastructure', 'updatedBy', 'updatedAt'
-        ]);
+        && (
+          (isAdminOrHead() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'schoolNameNp', 'schoolNameEn', 'province', 'district', 'palika', 'ward',
+            'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
+            'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
+            'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+            'infrastructure', 'updatedBy', 'updatedAt'
+          ])) ||
+          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+            'updatedBy', 'updatedAt'
+          ]))
+        );
       allow delete: if isValidId(profileId) && isDeveloper();
     }
 
@@ -197,8 +227,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /letters/{letterId} {
-      allow get: if isValidId(letterId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(letterId) && canReadLetterhead();
+      allow list: if canReadLetterhead() && existing().visibility == 'school';
       allow create: if isValidId(letterId) && isStaff()
         && isValidLetter(incoming())
         && incoming().createdBy == request.auth.uid
@@ -233,8 +263,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /sipPlans/{sectionId} {
-      allow get: if isValidId(sectionId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(sectionId) && canReadSip();
+      allow list: if canReadSip() && existing().visibility == 'school';
       allow create: if isValidId(sectionId) && isStaff()
         && isValidSipSection(incoming())
         && incoming().createdBy == request.auth.uid
@@ -270,8 +300,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /sipActions/{actionId} {
-      allow get: if isValidId(actionId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(actionId) && canReadSip();
+      allow list: if canReadSip() && existing().visibility == 'school';
       allow create: if isValidId(actionId) && isStaff()
         && isValidSipAction(incoming())
         && incoming().createdBy == request.auth.uid

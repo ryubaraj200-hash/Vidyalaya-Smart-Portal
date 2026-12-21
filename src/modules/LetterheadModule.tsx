@@ -22,6 +22,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import {
   EmblemPos,
   HeadTeacherSeal,
@@ -57,7 +58,7 @@ const TEMPLATES: Record<LetterTemplateType, { subject: string; recipient: string
 };
 
 export function LetterheadModule() {
-  const { schoolProfile, isStaff, isDeveloper, user, userProfile, notify } = usePortal();
+  const { schoolProfile, isStaff, isDeveloper, canViewLetterhead, user, userProfile, notify } = usePortal();
   const [letters, setLetters] = useState<LetterRecord[]>([]);
   const [selected, setSelected] = useState<LetterRecord | null>(null);
   const [editing, setEditing] = useState(false);
@@ -118,6 +119,7 @@ export function LetterheadModule() {
     customHeadTeacherName.trim() || schoolProfile.headTeacherName || '';
 
   useEffect(() => {
+    if (!canViewLetterhead) return;
     const q = query(
       collection(db, 'letters'),
       where('visibility', '==', 'school'),
@@ -137,7 +139,7 @@ export function LetterheadModule() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'letters')
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [canViewLetterhead]);
 
   const startNew = (tpl: LetterTemplateType = 'Notice') => {
     const nextChalani = String(100 + letters.length + 1);
@@ -286,6 +288,8 @@ export function LetterheadModule() {
           )}
         </div>
       </div>
+
+      <ModuleAccessToggleBar moduleKey="letterhead" />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left List */}

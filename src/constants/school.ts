@@ -125,6 +125,10 @@ export const DEFAULT_SCHOOL_PROFILE: SchoolProfile = {
   currentYearBs: '2083',
   academicYearBs: '2083',
   fiscalYearBs: '2083/84',
+  allowParentsLetterhead: false,
+  allowSmcPtaLetterhead: false,
+  allowParentsSip: false,
+  allowSmcPtaSip: false,
   infrastructure: {
     rccBuildings: 2,
     semiPermanentBuildings: 2,

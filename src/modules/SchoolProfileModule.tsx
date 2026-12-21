@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Building2, Save, Upload } from 'lucide-react';
 import { NEPAL_PROVINCES } from '../constants/school';
+import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { usePortal } from '../context/PortalContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { compressImageFile } from '../lib/utils';
@@ -62,6 +63,10 @@ export function SchoolProfileModule() {
         academicYearBs: form.academicYearBs.trim(),
         fiscalYearBs: form.fiscalYearBs.trim(),
         infrastructure: form.infrastructure,
+        allowParentsLetterhead: Boolean(schoolProfile.allowParentsLetterhead),
+        allowSmcPtaLetterhead: Boolean(schoolProfile.allowSmcPtaLetterhead),
+        allowParentsSip: Boolean(schoolProfile.allowParentsSip),
+        allowSmcPtaSip: Boolean(schoolProfile.allowSmcPtaSip),
         updatedBy: user?.uid || 'system',
         createdAt: schoolProfile.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -117,6 +122,11 @@ export function SchoolProfileModule() {
             {saving ? 'Saving...' : 'Save School Profile'}
           </button>
         )}
+      </div>
+
+      <div className="space-y-3 no-print">
+        <ModuleAccessToggleBar moduleKey="letterhead" compact />
+        <ModuleAccessToggleBar moduleKey="sip" compact />
       </div>
 
       {/* Year Settings — Dynamic across entire portal */}

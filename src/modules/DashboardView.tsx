@@ -56,8 +56,16 @@ interface DashboardProps {
 }
 
 export function DashboardView({ onNavigate }: DashboardProps) {
-  const { schoolProfile, effectiveRole, isDeveloper, isAdminOrHead, userProfile, notify } =
-    usePortal();
+  const {
+    schoolProfile,
+    effectiveRole,
+    isDeveloper,
+    isAdminOrHead,
+    canViewLetterhead,
+    canViewSip,
+    userProfile,
+    notify,
+  } = usePortal();
   const [counts, setCounts] = useState({
     students: 0,
     demoTotal: 0,
@@ -77,17 +85,27 @@ export function DashboardView({ onNavigate }: DashboardProps) {
         stuSnap,
         demoSnap,
         staffSnap,
-        letSnap,
         qSnap,
         galSnap,
       ] = await Promise.all([
         getCountFromServer(query(collection(db, 'students'), where('visibility', '==', 'school'))),
         getDocs(query(collection(db, 'studentDemographics'), where('visibility', '==', 'school'), limit(20))),
         getDocs(query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100))),
-        getCountFromServer(query(collection(db, 'letters'), where('visibility', '==', 'school'))),
         getCountFromServer(query(collection(db, 'questions'), where('visibility', '==', 'school'))),
         getCountFromServer(query(collection(db, 'galleryPlates'), where('visibility', '==', 'school'))),
       ]);
+
+      let lettersCount = 0;
+      if (canViewLetterhead) {
+        try {
+          const letSnap = await getCountFromServer(
+            query(collection(db, 'letters'), where('visibility', '==', 'school'))
+          );
+          lettersCount = letSnap.data().count;
+        } catch {
+          lettersCount = 0;
+        }
+      }
 
       let trashCount = 0;
       if (isDeveloper) {
@@ -114,7 +132,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
         demoTotal,
         teachers,
         smcPta,
-        letters: letSnap.data().count,
+        letters: lettersCount,
         questions: qSnap.data().count,
         gallery: galSnap.data().count,
         trash: trashCount,
@@ -135,7 +153,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
   useEffect(() => {
     void loadSummary();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDeveloper]);
+  }, [isDeveloper, canViewLetterhead]);
 
   const handleLoadSample = async () => {
     setSeeding(true);
@@ -150,7 +168,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     }
   };
 
-  const quickModules: Array<{ id: ModuleId; title: string; subtitle: string; icon: typeof Building2 }> = [
+  const allQuickModules: Array<{ id: ModuleId; title: string; subtitle: string; icon: typeof Building2 }> = [
     { id: 'profile', title: 'School Profile & IEMIS', subtitle: 'Years, Logo & Infrastructure', icon: Building2 },
     { id: 'letterhead', title: 'Auto Letterhead', subtitle: 'Patra, Chalani & A4 Print', icon: FileText },
     { id: 'sip', title: 'Auto SIP Plan', subtitle: 'Education Act 2028 Builder', icon: ClipboardCheck },
@@ -176,6 +194,11 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     { id: 'admissions_transport', title: 'Admissions & Bus Routes', subtitle: 'Online Form & Bus Schedule', icon: Bus },
     { id: 'class_notes', title: 'Class Notes & PDF', subtitle: 'Per-Subject Notes & Photos', icon: BookMarked },
   ];
+  const quickModules = allQuickModules.filter(
+    (m) =>
+      (m.id !== 'letterhead' || canViewLetterhead) &&
+      (m.id !== 'sip' || canViewSip)
+  );
 
   const isEmpty = counts.demoTotal === 0 && counts.teachers === 0 && counts.letters === 0;
 

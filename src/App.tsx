@@ -115,6 +115,8 @@ function PortalShell() {
     isApproved,
     isAdminOrHead,
     isDeveloper,
+    canViewLetterhead,
+    canViewSip,
     viewAsRole,
     setViewAsRole,
     schoolProfile,
@@ -153,7 +155,11 @@ function PortalShell() {
   }
 
   const visibleNav = NAV_ITEMS.filter(
-    (item) => (!item.devOnly || isDeveloper) && (!item.headOrDevOnly || isAdminOrHead)
+    (item) =>
+      (!item.devOnly || isDeveloper) &&
+      (!item.headOrDevOnly || isAdminOrHead) &&
+      (item.id !== 'letterhead' || canViewLetterhead) &&
+      (item.id !== 'sip' || canViewSip)
   );
   const currentNav = visibleNav.find((n) => n.id === activeMod) || visibleNav[0];
 
@@ -162,9 +168,27 @@ function PortalShell() {
       case 'profile':
         return <SchoolProfileModule />;
       case 'letterhead':
-        return <LetterheadModule />;
+        return canViewLetterhead ? (
+          <LetterheadModule />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+            <h2 className="text-base font-bold text-slate-900">Access Restricted (पहुँच बन्द गरिएको छ)</h2>
+            <p className="text-xs text-slate-600">
+              Auto Letterhead (Module 2) अहिले Head Teacher / Focal Person / Staff द्वारा अभिभावक र SMC/PTA का लागि बन्द गरिएको छ।
+            </p>
+          </div>
+        );
       case 'sip':
-        return <SipModule />;
+        return canViewSip ? (
+          <SipModule />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+            <h2 className="text-base font-bold text-slate-900">Access Restricted (पहुँच बन्द गरिएको छ)</h2>
+            <p className="text-xs text-slate-600">
+              Auto SIP Plan (Module 3) अहिले Head Teacher / Focal Person / Staff द्वारा अभिभावक र SMC/PTA का लागि बन्द गरिएको छ।
+            </p>
+          </div>
+        );
       case 'communication':
         return <CommunicationModule />;
       case 'gallery':
