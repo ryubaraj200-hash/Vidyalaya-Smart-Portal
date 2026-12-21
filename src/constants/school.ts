@@ -12,7 +12,7 @@ export function isDeveloperEmail(email?: string | null): boolean {
 
 export function getCopyrightNotice(): string {
   const year = new Date().getFullYear();
-  return `© ${year} Vidyalaya Smart Portal | Developed & Copyright by Raj Rai (ryubaraj200@gmail.com / raiyubaraj928@gmail.com). All Rights Reserved.`;
+  return `© ${year} Vidyalaya Smart Portal. All Rights Reserved.`;
 }
 
 export const GENERATED_IMAGES = {

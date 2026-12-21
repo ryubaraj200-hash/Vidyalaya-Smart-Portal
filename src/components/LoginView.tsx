@@ -63,7 +63,7 @@ export function LoginView() {
               Sign in to the portal
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed mb-5">
-              Continue with your verified Google account. Developer privileges are automatically granted to authorized portal maintainers.
+              Continue with your verified Google account to access your school portal.
             </p>
 
             {pendingInviteToken && (
@@ -102,16 +102,6 @@ export function LoginView() {
 
             <div className="mt-4 flex justify-center">
               <PWAInstallButton />
-            </div>
-
-            <div className="mt-8 pt-6 border-t border-slate-200 space-y-2 text-xs text-slate-600">
-              <p className="font-semibold text-slate-800">Supported Portal Roles</p>
-              <p>
-                Developer / Super Admin · Head Teacher · Subject Teacher · SMC Member · PTA Member · Parent / Guardian
-              </p>
-              <p className="text-slate-500 pt-1">
-                Authorized Developer Emails: ryubaraj200@gmail.com / raiyubaraj928@gmail.com
-              </p>
             </div>
           </div>
         </div>
