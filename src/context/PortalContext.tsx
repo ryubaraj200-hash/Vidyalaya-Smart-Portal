@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -11,6 +11,7 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   where,
@@ -27,7 +28,12 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
-import { ApprovalStatus, SchoolProfile, UserProfile, UserRole } from '../types/portal';
+import {
+  captureInviteTokenFromUrl,
+  clearPendingInviteToken,
+  getPendingInviteToken,
+} from '../lib/invite';
+import { ApprovalStatus, SchoolInvite, SchoolProfile, UserProfile, UserRole } from '../types/portal';
 
 interface ToastMessage {
   id: string;
@@ -48,6 +54,7 @@ interface PortalContextValue {
   isAdminOrHead: boolean;
   canViewLetterhead: boolean;
   canViewSip: boolean;
+  pendingInviteToken: string | null;
   viewAsRole: UserRole | null;
   setViewAsRole: (role: UserRole | null) => void;
   schoolProfile: SchoolProfile;
@@ -69,6 +76,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [schoolProfile, setSchoolProfile] = useState<SchoolProfile>(DEFAULT_SCHOOL_PROFILE);
   const [customSubjects, setCustomSubjects] = useState<string[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(() =>
+    captureInviteTokenFromUrl()
+  );
+  const claimingInviteRef = useRef(false);
 
   const notify = useCallback((text: string, tone: 'success' | 'error' | 'info' = 'success') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -120,11 +131,156 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 { merge: true }
               );
               setUserProfile({ ...data, role: 'developer', approvalStatus: 'approved', isVerified: true });
-            } else {
-              setUserProfile(data);
+              setAuthReady(true);
+              return;
             }
+
+            const activeInvite = !dev ? getPendingInviteToken() : null;
+            if (
+              activeInvite &&
+              (data.approvalStatus === 'pending' || data.approvalStatus === 'rejected') &&
+              !claimingInviteRef.current
+            ) {
+              claimingInviteRef.current = true;
+              const inviteRef = doc(db, 'schoolInvites', activeInvite);
+              void runTransaction(db, async (tx) => {
+                const invSnap = await tx.get(inviteRef);
+                if (!invSnap.exists()) throw new Error('INVITE_NOT_FOUND');
+                const inv = invSnap.data() as Omit<SchoolInvite, 'id'>;
+                if (!inv.active || inv.usedCount >= inv.maxUses) throw new Error('INVITE_EXPIRED');
+                if (inv.role !== 'head_teacher' && inv.role !== 'teacher') {
+                  throw new Error('INVITE_INVALID_ROLE');
+                }
+                tx.update(inviteRef, {
+                  usedCount: inv.usedCount + 1,
+                  updatedAt: serverTimestamp(),
+                });
+                tx.update(userRef, {
+                  displayName: firebaseUser.displayName || data.displayName || 'School Member',
+                  role: inv.role,
+                  approvalStatus: 'approved',
+                  inviteToken: activeInvite,
+                  isVerified: firebaseUser.emailVerified,
+                  updatedAt: serverTimestamp(),
+                });
+                return inv.role;
+              })
+                .then((grantedRole) => {
+                  clearPendingInviteToken();
+                  setPendingInviteToken(null);
+                  setUserProfile({
+                    ...data,
+                    role: grantedRole,
+                    approvalStatus: 'approved',
+                    inviteToken: activeInvite,
+                    isVerified: firebaseUser.emailVerified,
+                  });
+                  notify(
+                    grantedRole === 'head_teacher'
+                      ? 'प्रधानाध्यापक (Head Teacher) को रूपमा बिना Approval सिधै प्रवेश मिल्यो!'
+                      : 'फोकल पर्सन / शिक्षकको रूपमा बिना Approval सिधै प्रवेश मिल्यो!',
+                    'success'
+                  );
+                })
+                .catch(() => {
+                  clearPendingInviteToken();
+                  setPendingInviteToken(null);
+                  setUserProfile(data);
+                  notify('Invite लिंक म्याद सकिएको वा बन्द गरिएको छ। कृपया सामान्य Approval अनुरोध पठाउनुहोस्।', 'error');
+                })
+                .finally(() => {
+                  claimingInviteRef.current = false;
+                  setAuthReady(true);
+                });
+              return;
+            }
+
+            if (activeInvite && data.approvalStatus === 'approved') {
+              clearPendingInviteToken();
+              setPendingInviteToken(null);
+            }
+            setUserProfile(data);
             setAuthReady(true);
           } else {
+            const activeInvite = !dev ? getPendingInviteToken() : null;
+            if (activeInvite && !claimingInviteRef.current) {
+              claimingInviteRef.current = true;
+              const inviteRef = doc(db, 'schoolInvites', activeInvite);
+              void runTransaction(db, async (tx) => {
+                const invSnap = await tx.get(inviteRef);
+                if (!invSnap.exists()) throw new Error('INVITE_NOT_FOUND');
+                const inv = invSnap.data() as Omit<SchoolInvite, 'id'>;
+                if (!inv.active || inv.usedCount >= inv.maxUses) throw new Error('INVITE_EXPIRED');
+                if (inv.role !== 'head_teacher' && inv.role !== 'teacher') {
+                  throw new Error('INVITE_INVALID_ROLE');
+                }
+                const profilePayload: UserProfile = {
+                  uid: firebaseUser.uid,
+                  email: firebaseUser.email || '',
+                  displayName:
+                    firebaseUser.displayName ||
+                    (inv.role === 'head_teacher' ? 'Head Teacher' : 'Focal Person'),
+                  role: inv.role,
+                  requestedRole: '',
+                  approvalStatus: 'approved',
+                  assignedClass: '',
+                  phone: '',
+                  requestNote: '',
+                  inviteToken: activeInvite,
+                  isVerified: firebaseUser.emailVerified,
+                };
+                tx.update(inviteRef, {
+                  usedCount: inv.usedCount + 1,
+                  updatedAt: serverTimestamp(),
+                });
+                tx.set(userRef, {
+                  ...profilePayload,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+                return profilePayload;
+              })
+                .then((grantedProfile) => {
+                  clearPendingInviteToken();
+                  setPendingInviteToken(null);
+                  setUserProfile(grantedProfile);
+                  notify(
+                    grantedProfile.role === 'head_teacher'
+                      ? 'प्रधानाध्यापक (Head Teacher) को रूपमा बिना Approval सिधै प्रवेश मिल्यो!'
+                      : 'फोकल पर्सन / शिक्षकको रूपमा बिना Approval सिधै प्रवेश मिल्यो!',
+                    'success'
+                  );
+                })
+                .catch(() => {
+                  clearPendingInviteToken();
+                  setPendingInviteToken(null);
+                  const fallbackProfile: UserProfile = {
+                    uid: firebaseUser.uid,
+                    email: firebaseUser.email || '',
+                    displayName: firebaseUser.displayName || 'School Member',
+                    role: 'parent',
+                    requestedRole: '',
+                    approvalStatus: 'pending',
+                    assignedClass: '',
+                    phone: '',
+                    requestNote: '',
+                    isVerified: firebaseUser.emailVerified,
+                  };
+                  void setDoc(userRef, {
+                    ...fallbackProfile,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                  }).catch(() => {});
+                  setUserProfile(fallbackProfile);
+                  notify('Invite लिंक म्याद सकिएको वा बन्द गरिएको छ। कृपया सामान्य Approval अनुरोध पठाउनुहोस्।', 'error');
+                })
+                .finally(() => {
+                  claimingInviteRef.current = false;
+                  setAuthReady(true);
+                });
+              return;
+            }
+
             const initialRole: UserRole = dev ? 'developer' : 'parent';
             const initialStatus: ApprovalStatus = dev ? 'approved' : 'pending';
             const newProfile: UserProfile = {
@@ -275,6 +431,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         isAdminOrHead,
         canViewLetterhead,
         canViewSip,
+        pendingInviteToken,
         viewAsRole,
         setViewAsRole,
         schoolProfile,

@@ -5,7 +5,7 @@ import { CopyrightFooter } from './CopyrightFooter';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export function LoginView() {
-  const { signInGoogle, schoolProfile } = usePortal();
+  const { signInGoogle, schoolProfile, pendingInviteToken } = usePortal();
 
   const capabilities = [
     { icon: Building2, label: 'IEMIS & Infrastructure Profile' },
@@ -62,9 +62,18 @@ export function LoginView() {
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">
               Sign in to the portal
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed mb-8">
+            <p className="text-sm text-slate-600 leading-relaxed mb-5">
               Continue with your verified Google account. Developer privileges are automatically granted to authorized portal maintainers.
             </p>
+
+            {pendingInviteToken && (
+              <div className="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900 font-devanagari">
+                <p className="font-bold">Direct Invite Link सक्रिय छ</p>
+                <p className="mt-0.5 text-emerald-800">
+                  Google बाट लगइन गर्नासाथ बिना Approval सिधै प्रवेश मिल्छ।
+                </p>
+              </div>
+            )}
 
             <button
               onClick={() => void signInGoogle()}

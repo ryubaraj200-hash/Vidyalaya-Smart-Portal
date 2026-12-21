@@ -21,7 +21,20 @@ export interface UserProfile {
   approvedAt?: unknown;
   assignedClass?: string;
   staffId?: string;
+  inviteToken?: string;
   isVerified?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SchoolInvite {
+  id: string;
+  role: 'head_teacher' | 'teacher';
+  label: string;
+  active: boolean;
+  maxUses: number;
+  usedCount: number;
+  createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

@@ -77,7 +77,7 @@ service cloud.firestore {
       return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
         && d.keys().hasOnly([
           'uid', 'email', 'displayName', 'role', 'assignedClass', 'staffId',
-          'isVerified', 'requestedRole', 'approvalStatus', 'phone',
+          'inviteToken', 'isVerified', 'requestedRole', 'approvalStatus', 'phone',
           'requestNote', 'approvedBy', 'approvedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(d.uid)
@@ -86,6 +86,7 @@ service cloud.firestore {
         && d.role in ['developer', 'head_teacher', 'teacher', 'smc', 'pta', 'parent']
         && (!('assignedClass' in d) || isStr(d.assignedClass, 40))
         && (!('staffId' in d) || isStr(d.staffId, 128))
+        && (!('inviteToken' in d) || isStr(d.inviteToken, 128))
         && (!('isVerified' in d) || d.isVerified is bool)
         && (!('requestedRole' in d) || d.requestedRole in ['', 'head_teacher', 'teacher', 'smc', 'pta', 'parent'])
         && (!('approvalStatus' in d) || d.approvalStatus in ['pending', 'approved', 'rejected'])
@@ -96,6 +97,57 @@ service cloud.firestore {
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
     }
+
+    // Direct Invite Links (No-approval first-time login for Head Teacher / Focal Person)
+    function isValidSchoolInvite(d) {
+      return d.keys().hasAll(['role', 'label', 'active', 'maxUses', 'usedCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['role', 'label', 'active', 'maxUses', 'usedCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.role in ['head_teacher', 'teacher']
+        && isNonEmptyStr(d.label, 100)
+        && d.active is bool
+        && d.maxUses is int && d.maxUses >= 1 && d.maxUses <= 50
+        && d.usedCount is int && d.usedCount >= 0 && d.usedCount <= 50
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    function inviteDocPath(token) {
+      return /databases/$(database)/documents/schoolInvites/$(token);
+    }
+    function isValidInviteClaim(d) {
+      return ('inviteToken' in d)
+        && isValidId(d.inviteToken)
+        && d.role in ['head_teacher', 'teacher']
+        && d.approvalStatus == 'approved'
+        && exists(inviteDocPath(d.inviteToken))
+        && get(inviteDocPath(d.inviteToken)).data.active == true
+        && get(inviteDocPath(d.inviteToken)).data.usedCount < get(inviteDocPath(d.inviteToken)).data.maxUses
+        && get(inviteDocPath(d.inviteToken)).data.role == d.role;
+    }
+    match /schoolInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerified();
+      allow list: if isAdminOrHead() && existing().createdBy is string;
+      allow create: if isValidId(inviteId) && isAdminOrHead()
+        && isValidSchoolInvite(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().usedCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) && isVerified()
+        && isValidSchoolInvite(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdminOrHead() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active', 'maxUses', 'updatedAt'])) ||
+          (existing().active == true
+            && existing().usedCount < existing().maxUses
+            && incoming().usedCount == existing().usedCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(inviteId) && isAdminOrHead();
+    }
+
     match /users/{uid} {
       allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isAdminOrHead());
       allow list: if isAdminOrHead() && existing().uid is string;
@@ -108,6 +160,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isBootstrappedDevEmail() && incoming().role == 'developer' && (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'approved')) ||
+          (!isBootstrappedDevEmail() && isValidInviteClaim(incoming())) ||
           (!isBootstrappedDevEmail() && incoming().role == 'parent' && incoming().approvalStatus == 'pending')
         );
       allow update: if isValidId(uid) && isVerified()
@@ -118,6 +171,7 @@ service cloud.firestore {
         && (
           (isDeveloper() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'requestedRole', 'approvalStatus', 'assignedClass', 'staffId', 'isVerified', 'phone', 'requestNote', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
           (isAdminOrHead() && !isDeveloper() && existing().role != 'developer' && incoming().role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approvalStatus', 'assignedClass', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
+          (request.auth.uid == uid && !isApprovedDoc(existing()) && isValidInviteClaim(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'approvalStatus', 'inviteToken', 'isVerified', 'updatedAt'])) ||
           (request.auth.uid == uid && incoming().role == existing().role && (
             (!isApprovedDoc(existing()) && incoming().approvalStatus == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'requestedRole', 'approvalStatus', 'phone', 'requestNote', 'updatedAt'])) ||
             (isApprovedDoc(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'assignedClass', 'phone', 'updatedAt']))

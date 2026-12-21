@@ -1,31 +1,36 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, UserCog, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Copy, Link2, Plus, Trash2, UserCog, XCircle } from 'lucide-react';
 import {
   collection,
+  deleteDoc,
   doc,
   limit,
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
 import { ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { UserProfile, UserRole } from '../types/portal';
+import { buildInviteUrl, generateInviteToken } from '../lib/invite';
+import { SchoolInvite, UserProfile, UserRole } from '../types/portal';
 
 const ASSIGNABLE_NON_DEV_ROLES: UserRole[] = ['head_teacher', 'teacher', 'smc', 'pta', 'parent'];
 
 export function MemberApprovalsPanel({ standalone = false }: { standalone?: boolean }) {
   const { user, isDeveloper, isAdminOrHead, notify } = usePortal();
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [invites, setInvites] = useState<SchoolInvite[]>([]);
+  const [creatingInvite, setCreatingInvite] = useState(false);
   const [pendingRoleDraft, setPendingRoleDraft] = useState<Record<string, UserRole>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAdminOrHead) return;
-    const unsub = onSnapshot(
+    const unsubUsers = onSnapshot(
       query(collection(db, 'users'), where('uid', '!=', ''), limit(200)),
       (snap) => {
         const list = snap.docs.map((d) => d.data() as UserProfile);
@@ -33,8 +38,85 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'users')
     );
-    return () => unsub();
+    const unsubInvites = onSnapshot(
+      query(collection(db, 'schoolInvites'), where('createdBy', '!=', ''), limit(50)),
+      (snap) => {
+        setInvites(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SchoolInvite, 'id'>) }))
+        );
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'schoolInvites')
+    );
+    return () => {
+      unsubUsers();
+      unsubInvites();
+    };
   }, [isAdminOrHead]);
+
+  const handleCreateInvite = async (role: 'head_teacher' | 'teacher') => {
+    if (!user) return;
+    setCreatingInvite(true);
+    const token = generateInviteToken(role);
+    const label =
+      role === 'head_teacher'
+        ? 'Head Teacher Direct Link'
+        : 'Focal Person / Teacher Direct Link';
+    const maxUses = role === 'head_teacher' ? 2 : 10;
+    try {
+      await setDoc(doc(db, 'schoolInvites', token), {
+        role,
+        label,
+        active: true,
+        maxUses,
+        usedCount: 0,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const url = buildInviteUrl(token);
+      try {
+        await navigator.clipboard.writeText(url);
+        notify(`${label} बन्यो र कपी भयो! अब सिधै पठाउनुहोस्।`, 'success');
+      } catch {
+        notify(`${label} बन्यो! तलको Copy बटन थिच्नुहोस्।`, 'success');
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `schoolInvites/${token}`);
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
+
+  const handleCopyInvite = async (token: string) => {
+    const url = buildInviteUrl(token);
+    try {
+      await navigator.clipboard.writeText(url);
+      notify('Direct Invite लिंक कपी भयो!', 'success');
+    } catch {
+      notify(url, 'info');
+    }
+  };
+
+  const handleToggleInvite = async (inv: SchoolInvite) => {
+    try {
+      await updateDoc(doc(db, 'schoolInvites', inv.id), {
+        active: !inv.active,
+        updatedAt: serverTimestamp(),
+      });
+      notify(inv.active ? 'Invite लिंक बन्द गरियो।' : 'Invite लिंक फेरि सक्रिय गरियो।', 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `schoolInvites/${inv.id}`);
+    }
+  };
+
+  const handleDeleteInvite = async (inv: SchoolInvite) => {
+    try {
+      await deleteDoc(doc(db, 'schoolInvites', inv.id));
+      notify('Invite लिंक मेटाइयो।', 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `schoolInvites/${inv.id}`);
+    }
+  };
 
   const pendingUsers = users.filter((u) => u.approvalStatus === 'pending');
   const otherUsers = users.filter((u) => u.approvalStatus !== 'pending');
@@ -115,6 +197,103 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
           </p>
         </div>
       )}
+
+      {/* Direct No-Approval Invite Links for Head Teacher & Focal Person */}
+      <section className="bg-white border border-emerald-300 rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 bg-emerald-50 border-b border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Link2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <div>
+              <h2 className="text-sm font-bold text-emerald-950 font-devanagari">
+                बिना Approval सिधै लगइन लिंक (Head Teacher / Focal Person)
+              </h2>
+              <p className="text-[11px] text-emerald-800">
+                यो सुरक्षित लिंक WhatsApp/Messenger मा पठाउनुहोस् — खोलेर Google लगइन गर्नासाथ सिधै पोर्टल खुल्छ।
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={creatingInvite}
+              onClick={() => void handleCreateInvite('head_teacher')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f2744] hover:bg-[#16365c] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" /> Head Teacher Link
+            </button>
+            <button
+              type="button"
+              disabled={creatingInvite}
+              onClick={() => void handleCreateInvite('teacher')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" /> Focal Person Link
+            </button>
+          </div>
+        </div>
+
+        {invites.length === 0 ? (
+          <p className="px-5 py-4 text-xs text-slate-500">
+            अहिले कुनै Invite लिंक बनेको छैन। माथिको बटन थिची नयाँ लिंक बनाउनुहोस् र कपी गरेर पठाउनुहोस्।
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {invites.map((inv) => {
+              const url = buildInviteUrl(inv.id);
+              const exhausted = inv.usedCount >= inv.maxUses;
+              return (
+                <li
+                  key={inv.id}
+                  className="px-5 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900">{inv.label}</span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          !inv.active || exhausted
+                            ? 'bg-slate-200 text-slate-700'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {!inv.active ? 'Disabled' : exhausted ? 'Used Up' : 'Active'}
+                      </span>
+                      <span className="text-[11px] text-slate-500 tabular-nums">
+                        प्रयोग: {inv.usedCount}/{inv.maxUses}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-mono text-slate-600 truncate mt-1">{url}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInvite(inv.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" /> Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleInvite(inv)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      {inv.active ? 'Disable' : 'Enable'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteInvite(inv)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       {/* Pending Requests Card */}
       <section className="bg-white border border-amber-300 rounded-xl overflow-hidden">
