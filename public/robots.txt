@@ -7,4 +7,4 @@ Allow: /pwa-192x192.png
 Allow: /pwa-512x512.png
 Allow: /icon.svg
 
-Sitemap: https://vidyalaya-smart-portal-ujjv.netlify.app/sitemap.xml
+Sitemap: https://smart-bidyalaya-portal.vercel.app/sitemap.xml
