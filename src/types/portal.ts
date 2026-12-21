@@ -13,6 +13,8 @@ export interface UserProfile {
   email: string;
   displayName: string;
   role: UserRole;
+  schoolId?: string;
+  schoolName?: string;
   requestedRole?: UserRole | '';
   approvalStatus?: ApprovalStatus;
   phone?: string;
@@ -27,8 +29,21 @@ export interface UserProfile {
   updatedAt?: unknown;
 }
 
+export interface SchoolRecord {
+  id: string;
+  name: string;
+  iemisCode?: string;
+  address?: string;
+  ownerUid: string;
+  ownerEmail?: string;
+  active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface SchoolInvite {
   id: string;
+  schoolId?: string;
   role: 'head_teacher' | 'teacher';
   label: string;
   active: boolean;

@@ -1,16 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  getDoc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { getDoc, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   CheckCircle2,
   FileSignature,
@@ -22,7 +11,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { SignatureModal, SignaturePad } from '../components/SignaturePad';
 import { BS_MONTHS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType, sanitizeDocId } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
 import { LeaveCategory, SignedLeaveApplication, StaffRecord, Student } from '../types/portal';
 
@@ -67,8 +56,8 @@ export function SignedLeaveModule() {
   useEffect(() => {
     if (!user) return;
     const qLeaves = isStaff
-      ? query(collection(db, 'signedLeaves'), where('visibility', '==', 'school'), limit(100))
-      : query(collection(db, 'signedLeaves'), where('submittedByUid', '==', user.uid), limit(50));
+      ? query(schoolCol('signedLeaves'), where('visibility', '==', 'school'), limit(100))
+      : query(schoolCol('signedLeaves'), where('submittedByUid', '==', user.uid), limit(50));
 
     const u1 = onSnapshot(
       qLeaves,
@@ -84,13 +73,13 @@ export function SignedLeaveModule() {
     );
 
     const u2 = onSnapshot(
-      query(collection(db, 'students'), where('visibility', '==', 'school'), limit(250)),
+      query(schoolCol('students'), where('visibility', '==', 'school'), limit(250)),
       (snap) => setStudents(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Student, 'id'>) }))),
       (err) => console.warn('student list notice:', err.message)
     );
 
     const u3 = onSnapshot(
-      query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100)),
+      query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100)),
       (snap) => setStaffList(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StaffRecord, 'id'>) }))),
       (err) => console.warn('staff list notice:', err.message)
     );
@@ -139,7 +128,7 @@ export function SignedLeaveModule() {
 
     const id = generateDocId('sleave');
     try {
-      await setDoc(doc(db, 'signedLeaves', id), {
+      await setDoc(schoolDoc('signedLeaves', id), {
         applicantType: tab,
         leaveCategory: form.leaveCategory,
         applicantName,
@@ -179,7 +168,7 @@ export function SignedLeaveModule() {
     const approverName = userProfile?.displayName || user.displayName || 'Approver';
 
     try {
-      await updateDoc(doc(db, 'signedLeaves', target.id), {
+      await updateDoc(schoolDoc('signedLeaves', target.id), {
         status: 'approved',
         approverSignature,
         approverName,
@@ -191,7 +180,7 @@ export function SignedLeaveModule() {
       if (target.applicantType === 'student' && target.studentId && target.grade) {
         const monthKey = target.monthBs.split(' ')[0];
         const attId = sanitizeDocId(`${target.studentId}_${schoolProfile.academicYearBs}_${monthKey}`);
-        const attRef = doc(db, 'attendance', attId);
+        const attRef = schoolDoc('attendance', attId);
         const snap = await getDoc(attRef);
         const existingDays = snap.exists() ? { ...(snap.data().days || {}) } : {};
         for (let d = target.dayStart; d <= target.dayEnd; d++) {
@@ -233,7 +222,7 @@ export function SignedLeaveModule() {
 
   const handleReject = async (rec: SignedLeaveApplication) => {
     try {
-      await updateDoc(doc(db, 'signedLeaves', rec.id), {
+      await updateDoc(schoolDoc('signedLeaves', rec.id), {
         status: 'rejected',
         updatedAt: serverTimestamp(),
       });

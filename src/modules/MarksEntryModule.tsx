@@ -1,16 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Download,
   Lock,
@@ -19,7 +8,7 @@ import {
 } from 'lucide-react';
 import { GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, handleFirestoreError, OperationType, sanitizeDocId } from '../lib/firebase';
+import { handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
 import { exportRowsToCsv } from '../lib/utils';
 import {
   ExamTerm,
@@ -56,17 +45,17 @@ export function MarksEntryModule() {
 
   useEffect(() => {
     const u1 = onSnapshot(
-      query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100)),
+      query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100)),
       (snap) => setStaffList(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StaffRecord, 'id'>) }))),
       (err) => console.warn(err.message)
     );
     const u2 = onSnapshot(
-      query(collection(db, 'students'), where('visibility', '==', 'school'), limit(250)),
+      query(schoolCol('students'), where('visibility', '==', 'school'), limit(250)),
       (snap) => setStudents(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Student, 'id'>) })).sort((a, b) => a.rollNo - b.rollNo)),
       (err) => console.warn(err.message)
     );
     const u3 = onSnapshot(
-      query(collection(db, 'markSheets'), where('visibility', '==', 'school'), limit(200)),
+      query(schoolCol('markSheets'), where('visibility', '==', 'school'), limit(200)),
       (snap) => setSheets(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MarkSheetRecord, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'markSheets')
     );
@@ -190,7 +179,7 @@ export function MarksEntryModule() {
         visibility: 'school' as const,
       };
       if (existingSheet) {
-        await updateDoc(doc(db, 'markSheets', sheetId), {
+        await updateDoc(schoolDoc('markSheets', sheetId), {
           entries: draftEntries,
           isLocked: lockAfter,
           assignedTeacherUid: payload.assignedTeacherUid,
@@ -199,7 +188,7 @@ export function MarksEntryModule() {
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(doc(db, 'markSheets', sheetId), {
+        await setDoc(schoolDoc('markSheets', sheetId), {
           ...payload,
           createdBy: user.uid,
           createdAt: serverTimestamp(),
@@ -216,7 +205,7 @@ export function MarksEntryModule() {
 
   const handleUnlock = async () => {
     if (!isDeveloper || !existingSheet) return;
-    await updateDoc(doc(db, 'markSheets', sheetId), {
+    await updateDoc(schoolDoc('markSheets', sheetId), {
       isLocked: false,
       updatedAt: serverTimestamp(),
     });
@@ -262,7 +251,7 @@ export function MarksEntryModule() {
       return;
     }
 
-    const demoSnap = await getDocs(query(collection(db, 'studentDemographics'), where('visibility', '==', 'school'), limit(20)));
+    const demoSnap = await getDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20)));
     const inf = schoolProfile.infrastructure;
     exportRowsToCsv(
       `IEMIS_Infrastructure_${schoolProfile.academicYearBs}.csv`,

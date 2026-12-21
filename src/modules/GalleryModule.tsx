@@ -1,15 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Award,
   Edit3,
@@ -23,7 +13,7 @@ import {
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { compressImageFile, softDeleteToTrash } from '../lib/utils';
 import { GalleryPlate, PlateType } from '../types/portal';
 
@@ -58,7 +48,7 @@ export function GalleryModule() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'galleryPlates'),
+      schoolCol('galleryPlates'),
       where('visibility', '==', 'school'),
       limit(120)
     );
@@ -120,7 +110,7 @@ export function GalleryModule() {
     if (!user) return;
     try {
       if (editing) {
-        await updateDoc(doc(db, 'galleryPlates', editing.id), {
+        await updateDoc(schoolDoc('galleryPlates', editing.id), {
           albumName: form.albumName.trim(),
           plateType: form.plateType,
           title: form.title.trim(),
@@ -133,7 +123,7 @@ export function GalleryModule() {
         notify('Gallery item / digital plate updated.', 'success');
       } else {
         const id = generateDocId('plate');
-        await setDoc(doc(db, 'galleryPlates', id), {
+        await setDoc(schoolDoc('galleryPlates', id), {
           albumName: form.albumName.trim(),
           plateType: form.plateType,
           title: form.title.trim(),

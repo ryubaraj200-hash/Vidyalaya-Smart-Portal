@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { Eye, EyeOff, Shield } from 'lucide-react';
 import { DEFAULT_SCHOOL_PROFILE } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { handleFirestoreError, OperationType, schoolDoc } from '../lib/firebase';
 
 interface ModuleAccessToggleBarProps {
   moduleKey: 'letterhead' | 'sip';
@@ -35,7 +35,7 @@ export function ModuleAccessToggleBar({ moduleKey, compact = false }: ModuleAcce
   ) => {
     setSavingKey(field);
     const nextVal = !currentVal;
-    const ref = doc(db, 'schoolProfile', 'main');
+    const ref = schoolDoc('schoolProfile', 'main');
     try {
       await updateDoc(ref, {
         [field]: nextVal,

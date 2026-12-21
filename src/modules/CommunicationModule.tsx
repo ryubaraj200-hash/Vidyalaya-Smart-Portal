@@ -1,16 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  collection,
-  doc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Check,
   Edit3,
@@ -28,7 +17,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { formatTimestamp, softDeleteToTrash } from '../lib/utils';
 import { ChannelType, ChatMessage, StaffRecord, Student } from '../types/portal';
 
@@ -101,8 +90,8 @@ export function CommunicationModule() {
     void (async () => {
       try {
         const [stSnap, stuSnap] = await Promise.all([
-          getDocs(query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100))),
-          getDocs(query(collection(db, 'students'), where('visibility', '==', 'school'), limit(100))),
+          getDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
+          getDocs(query(schoolCol('students'), where('visibility', '==', 'school'), limit(100))),
         ]);
         setStaffList(stSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StaffRecord, 'id'>) })));
         setStudentList(stuSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Student, 'id'>) })));
@@ -158,7 +147,7 @@ export function CommunicationModule() {
   useEffect(() => {
     if (!user || allowedTabs.length === 0) return;
     const q = query(
-      collection(db, 'messages'),
+      schoolCol('messages'),
       where('channelType', '==', activeTab),
       limit(200)
     );
@@ -196,7 +185,7 @@ export function CommunicationModule() {
     const cleanText = text.trim();
     setText('');
     try {
-      await setDoc(doc(db, 'messages', id), {
+      await setDoc(schoolDoc('messages', id), {
         channelType: activeTab,
         roomId: selectedRoom.id,
         roomLabel: selectedRoom.label,
@@ -216,7 +205,7 @@ export function CommunicationModule() {
   const saveEdit = async () => {
     if (!editingMsg || !editText.trim()) return;
     try {
-      await updateDoc(doc(db, 'messages', editingMsg.id), {
+      await updateDoc(schoolDoc('messages', editingMsg.id), {
         text: editText.trim(),
         isEdited: true,
         updatedAt: serverTimestamp(),
@@ -263,7 +252,7 @@ export function CommunicationModule() {
     });
 
     try {
-      await setDoc(doc(db, 'callLogs', callId), {
+      await setDoc(schoolDoc('callLogs', callId), {
         channelType: activeTab,
         roomId: selectedRoom.id,
         roomLabel: selectedRoom.label,
@@ -349,7 +338,7 @@ export function CommunicationModule() {
 
     if (activeCall) {
       try {
-        await updateDoc(doc(db, 'callLogs', activeCall.callId), {
+        await updateDoc(schoolDoc('callLogs', activeCall.callId), {
           durationSec: callSeconds,
           status: 'ended',
           updatedAt: serverTimestamp(),

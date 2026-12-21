@@ -1,7 +1,5 @@
 import {
-  collection,
   deleteDoc,
-  doc,
   getDocs,
   limit,
   serverTimestamp,
@@ -9,7 +7,7 @@ import {
 } from 'firebase/firestore';
 import { BACKUP_COLLECTIONS } from '../constants/school';
 import { TrashItem } from '../types/portal';
-import { auth, db, generateDocId, handleFirestoreError, OperationType } from './firebase';
+import { auth, generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from './firebase';
 
 export async function softDeleteToTrash(params: {
   originalCollection: TrashItem['originalCollection'];
@@ -33,7 +31,7 @@ export async function softDeleteToTrash(params: {
   }
 
   try {
-    await setDoc(doc(db, 'trashBin', trashId), {
+    await setDoc(schoolDoc('trashBin', trashId), {
       originalCollection: params.originalCollection,
       originalDocId: params.originalDocId,
       moduleName: params.moduleName.slice(0, 80),
@@ -48,7 +46,7 @@ export async function softDeleteToTrash(params: {
   }
 
   try {
-    await deleteDoc(doc(db, params.originalCollection, params.originalDocId));
+    await deleteDoc(schoolDoc(params.originalCollection, params.originalDocId));
   } catch (err) {
     handleFirestoreError(
       err,
@@ -82,7 +80,7 @@ export async function restoreFromTrash(item: TrashItem): Promise<void> {
   }
 
   try {
-    await setDoc(doc(db, item.originalCollection, item.originalDocId), payload);
+    await setDoc(schoolDoc(item.originalCollection, item.originalDocId), payload);
   } catch (err) {
     handleFirestoreError(
       err,
@@ -92,7 +90,7 @@ export async function restoreFromTrash(item: TrashItem): Promise<void> {
   }
 
   try {
-    await deleteDoc(doc(db, 'trashBin', item.id));
+    await deleteDoc(schoolDoc('trashBin', item.id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `trashBin/${item.id}`);
   }
@@ -110,7 +108,7 @@ export async function downloadFullBackupJson(schoolName = 'Vidyalaya'): Promise<
 
   for (const colName of BACKUP_COLLECTIONS) {
     try {
-      const snap = await getDocs(collection(db, colName));
+      const snap = await getDocs(schoolCol(colName));
       // limit to first 500 per collection for safety
       collectionsData[colName] = snap.docs.slice(0, 500).map((d) => ({
         id: d.id,
@@ -138,7 +136,7 @@ export async function downloadFullBackupJson(schoolName = 'Vidyalaya'): Promise<
 }
 
 export async function getCollectionDocsBounded(colName: string, maxItems = 200) {
-  const snap = await getDocs(collection(db, colName));
+  const snap = await getDocs(schoolCol(colName));
   return snap.docs.slice(0, maxItems);
 }
 

@@ -12,19 +12,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-} from 'firebase/firestore';
+import { collection, deleteDoc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { GRADE_LEVELS, isDeveloperEmail, ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { compressImageFile, limit } from '../lib/utils';
 import {
   ParentNotice,
@@ -84,7 +75,7 @@ interface EmailOption {
 }
 
 export function ParentNotificationsModule() {
-  const { user, userProfile, isStaff, isAdminOrHead, schoolProfile, notify } = usePortal();
+  const { user, userProfile, isStaff, isAdminOrHead, isDeveloper, activeSchoolId, schoolProfile, notify } = usePortal();
 
   const [notices, setNotices] = useState<ParentNotice[]>([]);
   const [portalUsers, setPortalUsers] = useState<UserProfile[]>([]);
@@ -110,7 +101,7 @@ export function ParentNotificationsModule() {
 
   useEffect(() => {
     const u1 = onSnapshot(
-      query(collection(db, 'parentNotices'), where('visibility', '==', 'school'), limit(200)),
+      query(schoolCol('parentNotices'), where('visibility', '==', 'school'), limit(200)),
       (snap) => {
         const items = snap.docs.map((d) => ({
           id: d.id,
@@ -123,7 +114,7 @@ export function ParentNotificationsModule() {
     );
 
     const u2 = onSnapshot(
-      query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(200)),
+      query(schoolCol('staff'), where('visibility', '==', 'school'), limit(200)),
       (snap) => {
         setStaffList(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StaffRecord, 'id'>) })));
       },
@@ -134,10 +125,17 @@ export function ParentNotificationsModule() {
 
     let u3: (() => void) | null = null;
     if (isAdminOrHead) {
+      const usersQuery = isDeveloper
+        ? query(collection(db, 'users'), where('uid', '!=', ''), limit(200))
+        : query(collection(db, 'users'), where('schoolId', '==', activeSchoolId), limit(200));
       u3 = onSnapshot(
-        query(collection(db, 'users'), where('uid', '!=', ''), limit(200)),
+        usersQuery,
         (snap) => {
-          setPortalUsers(snap.docs.map((d) => d.data() as UserProfile));
+          setPortalUsers(
+            snap.docs
+              .map((d) => d.data() as UserProfile)
+              .filter((u) => (u.schoolId || 'default') === activeSchoolId)
+          );
         },
         () => {
           // Non-fatal
@@ -150,7 +148,7 @@ export function ParentNotificationsModule() {
       u2();
       if (u3) u3();
     };
-  }, [isAdminOrHead]);
+  }, [isAdminOrHead, isDeveloper, activeSchoolId]);
 
   // Deduplicated multi-choice email directory from Portal Users + Staff Directory + Manual entries
   const emailOptions = useMemo<EmailOption[]>(() => {
@@ -274,7 +272,7 @@ export function ParentNotificationsModule() {
     setSaving(true);
     try {
       const id = generateDocId('ntc');
-      await setDoc(doc(db, 'parentNotices', id), {
+      await setDoc(schoolDoc('parentNotices', id), {
         category,
         targetAudience: targetAudience.trim().slice(0, 120),
         title: title.trim().slice(0, 200),
@@ -642,7 +640,7 @@ export function ParentNotificationsModule() {
                   {isStaff && (
                     <button
                       type="button"
-                      onClick={() => void deleteDoc(doc(db, 'parentNotices', n.id))}
+                      onClick={() => void deleteDoc(schoolDoc('parentNotices', n.id))}
                       className="p-1.5 text-slate-400 hover:text-rose-700 rounded cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />

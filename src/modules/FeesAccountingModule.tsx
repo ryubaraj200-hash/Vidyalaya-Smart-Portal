@@ -7,20 +7,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { deleteDoc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { BS_MONTHS, GRADE_LEVELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { limit } from '../lib/utils';
 import {
   FeePaymentMethod,
@@ -65,7 +55,7 @@ export function FeesAccountingModule() {
   useEffect(() => {
     if (!isStaff) return;
     const u1 = onSnapshot(
-      query(collection(db, 'feeRecords'), where('visibility', '==', 'school'), limit(300)),
+      query(schoolCol('feeRecords'), where('visibility', '==', 'school'), limit(300)),
       (snap) => {
         const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FeeRecord, 'id'>) }));
         items.sort((a, b) => (b.receiptNo || '').localeCompare(a.receiptNo || ''));
@@ -75,7 +65,7 @@ export function FeesAccountingModule() {
     );
 
     const u2 = onSnapshot(
-      query(collection(db, 'ledgerEntries'), where('visibility', '==', 'school'), limit(300)),
+      query(schoolCol('ledgerEntries'), where('visibility', '==', 'school'), limit(300)),
       (snap) => {
         const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LedgerEntry, 'id'>) }));
         items.sort((a, b) => (b.dateBs || '').localeCompare(a.dateBs || ''));
@@ -149,7 +139,7 @@ export function FeesAccountingModule() {
         createdBy: user.uid,
         visibility: 'school',
       };
-      await setDoc(doc(db, 'feeRecords', id), {
+      await setDoc(schoolDoc('feeRecords', id), {
         ...newRec,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -168,7 +158,7 @@ export function FeesAccountingModule() {
 
   const handleMarkPaid = async (rec: FeeRecord) => {
     try {
-      await updateDoc(doc(db, 'feeRecords', rec.id), {
+      await updateDoc(schoolDoc('feeRecords', rec.id), {
         paidAmount: rec.totalAmount,
         dueAmount: 0,
         status: 'paid',
@@ -182,7 +172,7 @@ export function FeesAccountingModule() {
 
   const handleDeleteFee = async (id: string) => {
     try {
-      await deleteDoc(doc(db, 'feeRecords', id));
+      await deleteDoc(schoolDoc('feeRecords', id));
       notify('शुल्क रेकर्ड हटाइयो।', 'info');
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `feeRecords/${id}`);
@@ -196,7 +186,7 @@ export function FeesAccountingModule() {
     setSavingLedger(true);
     try {
       const id = generateDocId('led');
-      await setDoc(doc(db, 'ledgerEntries', id), {
+      await setDoc(schoolDoc('ledgerEntries', id), {
         entryType,
         dateBs: lDateBs.trim(),
         category: lCategory.trim().slice(0, 120),
@@ -222,7 +212,7 @@ export function FeesAccountingModule() {
 
   const handleDeleteLedger = async (id: string) => {
     try {
-      await deleteDoc(doc(db, 'ledgerEntries', id));
+      await deleteDoc(schoolDoc('ledgerEntries', id));
       notify('लेजर प्रविष्टि हटाइयो।', 'info');
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `ledgerEntries/${id}`);

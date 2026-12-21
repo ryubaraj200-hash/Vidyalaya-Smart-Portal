@@ -1,20 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { Download, Edit3, Plus, Trash2, X } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CASTE_OPTIONS, GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType, sanitizeDocId } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
 import { exportRowsToCsv, softDeleteToTrash } from '../lib/utils';
 import { Student, StudentCaste, StudentDemographic } from '../types/portal';
 
@@ -54,8 +44,8 @@ export function StudentDemographicsModule() {
   });
 
   useEffect(() => {
-    const qDemo = query(collection(db, 'studentDemographics'), where('visibility', '==', 'school'), limit(30));
-    const qStu = query(collection(db, 'students'), where('visibility', '==', 'school'), limit(250));
+    const qDemo = query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(30));
+    const qStu = query(schoolCol('students'), where('visibility', '==', 'school'), limit(250));
 
     const u1 = onSnapshot(
       qDemo,
@@ -115,14 +105,14 @@ export function StudentDemographicsModule() {
     };
     try {
       if (editingDemo) {
-        await updateDoc(doc(db, 'studentDemographics', editingDemo.id), {
+        await updateDoc(schoolDoc('studentDemographics', editingDemo.id), {
           ...payload,
           updatedAt: serverTimestamp(),
         });
         notify('Class demographics updated.', 'success');
       } else {
         const id = sanitizeDocId(`demo_${demoForm.grade.toLowerCase()}`);
-        await setDoc(doc(db, 'studentDemographics', id), {
+        await setDoc(schoolDoc('studentDemographics', id), {
           ...payload,
           createdBy: user.uid,
           visibility: 'school',
@@ -157,14 +147,14 @@ export function StudentDemographicsModule() {
     };
     try {
       if (editingStu) {
-        await updateDoc(doc(db, 'students', editingStu.id), {
+        await updateDoc(schoolDoc('students', editingStu.id), {
           ...payload,
           updatedAt: serverTimestamp(),
         });
         notify('Student record updated.', 'success');
       } else {
         const id = generateDocId('stu');
-        await setDoc(doc(db, 'students', id), {
+        await setDoc(schoolDoc('students', id), {
           ...payload,
           createdBy: user.uid,
           visibility: 'school',

@@ -1,15 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Edit3,
   FileText,
@@ -30,7 +20,7 @@ import {
   ShatkonaBookLogo,
 } from '../components/SchoolEmblems';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
 import { LetterRecord, LetterTemplateType } from '../types/portal';
 
@@ -121,7 +111,7 @@ export function LetterheadModule() {
   useEffect(() => {
     if (!canViewLetterhead) return;
     const q = query(
-      collection(db, 'letters'),
+      schoolCol('letters'),
       where('visibility', '==', 'school'),
       limit(100)
     );
@@ -182,7 +172,7 @@ export function LetterheadModule() {
     try {
       const id = selected?.id ?? generateDocId('letter');
       if (selected) {
-        await updateDoc(doc(db, 'letters', id), {
+        await updateDoc(schoolDoc('letters', id), {
           patraSankhya: form.patraSankhya.trim(),
           chalaniNo: form.chalaniNo.trim(),
           dateBs: form.dateBs.trim(),
@@ -196,7 +186,7 @@ export function LetterheadModule() {
         });
         notify('Letter updated successfully.', 'success');
       } else {
-        await setDoc(doc(db, 'letters', id), {
+        await setDoc(schoolDoc('letters', id), {
           patraSankhya: form.patraSankhya.trim(),
           chalaniNo: form.chalaniNo.trim(),
           dateBs: form.dateBs.trim(),
@@ -226,7 +216,7 @@ export function LetterheadModule() {
       return;
     }
     try {
-      await updateDoc(doc(db, 'letters', rec.id), {
+      await updateDoc(schoolDoc('letters', rec.id), {
         isFinalized: !rec.isFinalized,
         updatedAt: serverTimestamp(),
       });

@@ -45,14 +45,29 @@ service cloud.firestore {
     function isApprovedDoc(d) {
       return !('approvalStatus' in d) || d.approvalStatus == 'approved';
     }
+    function userSchoolId(d) {
+      return ('schoolId' in d && d.schoolId is string && d.schoolId.size() > 0) ? d.schoolId : 'default';
+    }
+    function mySchoolId() {
+      return hasUserDoc() ? userSchoolId(get(userDocPath()).data) : '';
+    }
+    function isHeadOf(sid) {
+      return isDeveloper() || (hasUserDoc() && mySchoolId() == sid && get(userDocPath()).data.role == 'head_teacher' && isApprovedDoc(get(userDocPath()).data));
+    }
+    function isStaffOf(sid) {
+      return isDeveloper() || (hasUserDoc() && mySchoolId() == sid && get(userDocPath()).data.role in ['head_teacher', 'teacher'] && isApprovedDoc(get(userDocPath()).data));
+    }
+    function isSchoolMemberOf(sid) {
+      return isDeveloper() || (hasUserDoc() && mySchoolId() == sid && get(userDocPath()).data.role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && isApprovedDoc(get(userDocPath()).data));
+    }
     function isAdminOrHead() {
-      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role == 'head_teacher' && isApprovedDoc(get(userDocPath()).data));
+      return isHeadOf('default');
     }
     function isStaff() {
-      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher'] && isApprovedDoc(get(userDocPath()).data));
+      return isStaffOf('default');
     }
     function isSchoolMember() {
-      return isDeveloper() || (hasUserDoc() && get(userDocPath()).data.role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && isApprovedDoc(get(userDocPath()).data));
+      return isSchoolMemberOf('default');
     }
     function isStr(val, maxLen) {
       return val is string && val.size() <= maxLen;
@@ -76,7 +91,7 @@ service cloud.firestore {
     function isValidUserProfile(d) {
       return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
         && d.keys().hasOnly([
-          'uid', 'email', 'displayName', 'role', 'assignedClass', 'staffId',
+          'uid', 'email', 'displayName', 'role', 'schoolId', 'schoolName', 'assignedClass', 'staffId',
           'inviteToken', 'isVerified', 'requestedRole', 'approvalStatus', 'phone',
           'requestNote', 'approvedBy', 'approvedAt', 'createdAt', 'updatedAt'
         ])
@@ -84,6 +99,8 @@ service cloud.firestore {
         && isNonEmptyStr(d.email, 200)
         && isNonEmptyStr(d.displayName, 120)
         && d.role in ['developer', 'head_teacher', 'teacher', 'smc', 'pta', 'parent']
+        && (!('schoolId' in d) || isStr(d.schoolId, 120))
+        && (!('schoolName' in d) || isStr(d.schoolName, 120))
         && (!('assignedClass' in d) || isStr(d.assignedClass, 40))
         && (!('staffId' in d) || isStr(d.staffId, 128))
         && (!('inviteToken' in d) || isStr(d.inviteToken, 128))
@@ -98,10 +115,11 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
 
-    // Direct Invite Links (No-approval first-time login for Head Teacher / Focal Person)
+    // Direct Invite Links (No-approval first-time login scoped to a specific school)
     function isValidSchoolInvite(d) {
       return d.keys().hasAll(['role', 'label', 'active', 'maxUses', 'usedCount', 'createdBy', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['role', 'label', 'active', 'maxUses', 'usedCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['schoolId', 'role', 'label', 'active', 'maxUses', 'usedCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && (!('schoolId' in d) || isStr(d.schoolId, 120))
         && d.role in ['head_teacher', 'teacher']
         && isNonEmptyStr(d.label, 100)
         && d.active is bool
@@ -110,6 +128,9 @@ service cloud.firestore {
         && isValidId(d.createdBy)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
+    }
+    function inviteSchoolId(inv) {
+      return ('schoolId' in inv && inv.schoolId is string && inv.schoolId.size() > 0) ? inv.schoolId : 'default';
     }
     function inviteDocPath(token) {
       return /databases/$(database)/documents/schoolInvites/$(token);
@@ -124,12 +145,34 @@ service cloud.firestore {
         && d.approvalStatus == 'approved'
         && exists(inviteDocPath(d.inviteToken))
         && isInviteAvailable(get(inviteDocPath(d.inviteToken)).data)
-        && get(inviteDocPath(d.inviteToken)).data.role == d.role;
+        && get(inviteDocPath(d.inviteToken)).data.role == d.role
+        && userSchoolId(d) == inviteSchoolId(get(inviteDocPath(d.inviteToken)).data);
+    }
+    function isValidSchoolOwnerClaim(d) {
+      return ('schoolId' in d)
+        && isValidId(d.schoolId)
+        && d.schoolId != 'default'
+        && d.role in ['head_teacher', 'teacher']
+        && d.approvalStatus == 'approved'
+        && !exists(/databases/$(database)/documents/schools/$(d.schoolId))
+        && getAfter(/databases/$(database)/documents/schools/$(d.schoolId)).data.ownerUid == request.auth.uid;
+    }
+    function isValidSchoolDoc(d) {
+      return d.keys().hasAll(['name', 'ownerUid', 'active', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'iemisCode', 'address', 'ownerUid', 'ownerEmail', 'active', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(d.name, 120)
+        && (!('iemisCode' in d) || isStr(d.iemisCode, 40))
+        && (!('address' in d) || isStr(d.address, 160))
+        && isValidId(d.ownerUid)
+        && (!('ownerEmail' in d) || isStr(d.ownerEmail, 200))
+        && d.active is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
     match /schoolInvites/{inviteId} {
       allow get: if isValidId(inviteId) && isVerified();
-      allow list: if isStaff() && existing().createdBy is string;
-      allow create: if isValidId(inviteId) && isStaff()
+      allow list: if isDeveloper() || (isStaffOf(inviteSchoolId(existing())) && existing().createdBy is string);
+      allow create: if isValidId(inviteId) && isStaffOf(inviteSchoolId(incoming()))
         && isValidSchoolInvite(incoming())
         && incoming().createdBy == request.auth.uid
         && incoming().usedCount == 0
@@ -139,19 +182,20 @@ service cloud.firestore {
         && isValidSchoolInvite(incoming())
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
+        && inviteSchoolId(incoming()) == inviteSchoolId(existing())
         && incoming().updatedAt == request.time
         && (
-          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active', 'maxUses', 'updatedAt'])) ||
+          (isStaffOf(inviteSchoolId(existing())) && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active', 'maxUses', 'updatedAt'])) ||
           (isInviteAvailable(existing())
             && incoming().usedCount == existing().usedCount + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']))
         );
-      allow delete: if isValidId(inviteId) && isStaff();
+      allow delete: if isValidId(inviteId) && isStaffOf(inviteSchoolId(existing()));
     }
 
     match /users/{uid} {
-      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isStaff());
-      allow list: if isStaff() && existing().uid is string;
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isDeveloper() || isStaffOf(userSchoolId(existing())));
+      allow list: if isDeveloper() || (isStaffOf(userSchoolId(existing())) && existing().uid is string);
       allow create: if isValidId(uid) && isVerified()
         && request.auth.uid == uid
         && isValidUserProfile(incoming())
@@ -162,6 +206,7 @@ service cloud.firestore {
         && (
           (isBootstrappedDevEmail() && incoming().role == 'developer' && (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'approved')) ||
           (!isBootstrappedDevEmail() && isValidInviteClaim(incoming())) ||
+          (!isBootstrappedDevEmail() && isValidSchoolOwnerClaim(incoming())) ||
           (!isBootstrappedDevEmail() && incoming().role == 'parent' && incoming().approvalStatus == 'pending')
         );
       allow update: if isValidId(uid) && isVerified()
@@ -170,17 +215,18 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isDeveloper() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'requestedRole', 'approvalStatus', 'assignedClass', 'staffId', 'isVerified', 'phone', 'requestNote', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
-          (isStaff() && !isDeveloper() && existing().role != 'developer' && incoming().role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approvalStatus', 'assignedClass', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
-          (request.auth.uid == uid && !isApprovedDoc(existing()) && isValidInviteClaim(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'approvalStatus', 'inviteToken', 'isVerified', 'updatedAt'])) ||
+          (isDeveloper() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'schoolId', 'schoolName', 'requestedRole', 'approvalStatus', 'assignedClass', 'staffId', 'isVerified', 'phone', 'requestNote', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
+          (isStaffOf(userSchoolId(existing())) && !isDeveloper() && existing().role != 'developer' && userSchoolId(incoming()) == userSchoolId(existing()) && incoming().role in ['head_teacher', 'teacher', 'smc', 'pta', 'parent'] && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approvalStatus', 'assignedClass', 'approvedBy', 'approvedAt', 'updatedAt'])) ||
+          (request.auth.uid == uid && !isApprovedDoc(existing()) && isValidInviteClaim(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'schoolId', 'approvalStatus', 'inviteToken', 'isVerified', 'updatedAt'])) ||
+          (request.auth.uid == uid && !isApprovedDoc(existing()) && isValidSchoolOwnerClaim(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolId', 'schoolName', 'role', 'requestedRole', 'approvalStatus', 'phone', 'requestNote', 'updatedAt'])) ||
           (request.auth.uid == uid && incoming().role == existing().role && (
-            (!isApprovedDoc(existing()) && incoming().approvalStatus == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'requestedRole', 'approvalStatus', 'phone', 'requestNote', 'updatedAt'])) ||
+            (!isApprovedDoc(existing()) && incoming().approvalStatus == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolId', 'schoolName', 'requestedRole', 'approvalStatus', 'phone', 'requestNote', 'updatedAt'])) ||
             (isApprovedDoc(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'assignedClass', 'phone', 'updatedAt']))
           ))
         );
       allow delete: if isValidId(uid) && (
         isDeveloper() ||
-        (isStaff() && existing().role != 'developer' && request.auth.uid != uid)
+        (isStaffOf(userSchoolId(existing())) && existing().role != 'developer' && request.auth.uid != uid)
       );
     }
 
@@ -237,6 +283,24 @@ service cloud.firestore {
       return isStaff()
         || (isSchoolMember() && myRole() == 'parent' && hasProfileFlag('allowParentsSip'))
         || (isSchoolMember() && myRole() in ['smc', 'pta'] && hasProfileFlag('allowSmcPtaSip'));
+    }
+    function schoolProfileDocOf(sid) {
+      return get(/databases/$(database)/documents/schools/$(sid)/schoolProfile/main).data;
+    }
+    function hasProfileFlagOf(sid, flag) {
+      return exists(/databases/$(database)/documents/schools/$(sid)/schoolProfile/main)
+        && (flag in schoolProfileDocOf(sid))
+        && schoolProfileDocOf(sid)[flag] == true;
+    }
+    function canReadLetterheadOf(sid) {
+      return isStaffOf(sid)
+        || (isSchoolMemberOf(sid) && myRole() == 'parent' && hasProfileFlagOf(sid, 'allowParentsLetterhead'))
+        || (isSchoolMemberOf(sid) && myRole() in ['smc', 'pta'] && hasProfileFlagOf(sid, 'allowSmcPtaLetterhead'));
+    }
+    function canReadSipOf(sid) {
+      return isStaffOf(sid)
+        || (isSchoolMemberOf(sid) && myRole() == 'parent' && hasProfileFlagOf(sid, 'allowParentsSip'))
+        || (isSchoolMemberOf(sid) && myRole() in ['smc', 'pta'] && hasProfileFlagOf(sid, 'allowSmcPtaSip'));
     }
     match /schoolProfile/{profileId} {
       allow get: if isValidId(profileId) && isSchoolMember();
@@ -1362,6 +1426,609 @@ service cloud.firestore {
           'dateBs', 'teacherName', 'updatedAt'
         ]);
       allow delete: if isValidId(noteId) && isStaff();
+    }
+
+    // Multi-School Isolated Workspaces (Every new self-registered school lives strictly under /schools/{schoolId})
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && isVerified();
+      allow list: if isDeveloper() && existing().active is bool;
+      allow create: if isValidId(schoolId) && isVerified()
+        && schoolId != 'default'
+        && isValidSchoolDoc(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().active == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(schoolId) && isVerified()
+        && isValidSchoolDoc(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isDeveloper() ||
+          (isHeadOf(schoolId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'iemisCode', 'address', 'updatedAt']))
+        );
+      allow delete: if isValidId(schoolId) && isDeveloper();
+
+      match /schoolProfile/{profileId} {
+        allow get: if isValidId(profileId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().iemisCode is string;
+        allow create: if isValidId(profileId) && (isHeadOf(schoolId) || (isVerified() && schoolId != 'default' && !exists(/databases/$(database)/documents/schools/$(schoolId)) && getAfter(/databases/$(database)/documents/schools/$(schoolId)).data.ownerUid == request.auth.uid))
+          && isValidSchoolProfile(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(profileId)
+          && isValidSchoolProfile(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isHeadOf(schoolId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'schoolNameNp', 'schoolNameEn', 'province', 'district', 'palika', 'ward',
+              'iemisCode', 'schoolLevel', 'establishedYear', 'headTeacherName', 'phone',
+              'email', 'motto', 'logoDataUrl', 'currentYearBs', 'academicYearBs', 'fiscalYearBs',
+              'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+              'infrastructure', 'updatedBy', 'updatedAt'
+            ])) ||
+            (isStaffOf(schoolId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'allowParentsLetterhead', 'allowSmcPtaLetterhead', 'allowParentsSip', 'allowSmcPtaSip',
+              'updatedBy', 'updatedAt'
+            ]))
+          );
+        allow delete: if isValidId(profileId) && isDeveloper();
+      }
+      match /letters/{letterId} {
+        allow get: if isValidId(letterId) && canReadLetterheadOf(schoolId);
+        allow list: if canReadLetterheadOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(letterId) && isStaffOf(schoolId)
+          && isValidLetter(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(letterId) && isStaffOf(schoolId)
+          && isValidLetter(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isDeveloper() ||
+            (existing().isFinalized == false && incoming().diff(existing()).affectedKeys().hasOnly(['patraSankhya', 'chalaniNo', 'dateBs', 'recipient', 'subject', 'body', 'templateType', 'fiscalYearBs', 'isFinalized', 'updatedAt']))
+          );
+        allow delete: if isValidId(letterId) && (isDeveloper() || (isStaffOf(schoolId) && existing().isFinalized == false));
+      }
+      match /sipPlans/{sectionId} {
+        allow get: if isValidId(sectionId) && canReadSipOf(schoolId);
+        allow list: if canReadSipOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(sectionId) && isStaffOf(schoolId)
+          && isValidSipSection(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(sectionId) && isStaffOf(schoolId)
+          && isValidSipSection(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isDeveloper() ||
+            (existing().isFinalized == false && incoming().diff(existing()).affectedKeys().hasOnly(['titleNp', 'titleEn', 'content', 'orderIndex', 'isFinalized', 'academicYearBs', 'updatedAt']))
+          );
+        allow delete: if isValidId(sectionId) && (isDeveloper() || (isStaffOf(schoolId) && existing().isFinalized == false));
+      }
+      match /sipActions/{actionId} {
+        allow get: if isValidId(actionId) && canReadSipOf(schoolId);
+        allow list: if canReadSipOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(actionId) && isStaffOf(schoolId)
+          && isValidSipAction(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(actionId) && isStaffOf(schoolId)
+          && isValidSipAction(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['pillar', 'activity', 'indicator', 'timeline', 'responsible', 'budgetNpr', 'fundingSource', 'status', 'updatedAt']);
+        allow delete: if isValidId(actionId) && isStaffOf(schoolId);
+      }
+      match /messages/{messageId} {
+        allow get: if isValidId(messageId) && isVerified() && canAccessChannel(existing().channelType);
+        allow list: if isVerified() && canAccessChannel(existing().channelType);
+        allow create: if isValidId(messageId) && isVerified()
+          && isValidChatMessage(incoming())
+          && canAccessChannel(incoming().channelType)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(messageId) && isVerified()
+          && isValidChatMessage(incoming())
+          && incoming().senderUid == existing().senderUid
+          && incoming().channelType == existing().channelType
+          && incoming().roomId == existing().roomId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isDeveloper() || existing().senderUid == request.auth.uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'isEdited', 'updatedAt']);
+        allow delete: if isValidId(messageId) && isVerified() && (isDeveloper() || existing().senderUid == request.auth.uid);
+      }
+      match /callLogs/{callId} {
+        allow get: if isValidId(callId) && isVerified() && canAccessChannel(existing().channelType);
+        allow list: if isVerified() && canAccessChannel(existing().channelType);
+        allow create: if isValidId(callId) && isVerified()
+          && isValidCallLog(incoming())
+          && canAccessChannel(incoming().channelType)
+          && incoming().callerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(callId) && isVerified()
+          && isValidCallLog(incoming())
+          && incoming().callerUid == existing().callerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isDeveloper() || existing().callerUid == request.auth.uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['durationSec', 'status', 'updatedAt']);
+        allow delete: if isValidId(callId) && isDeveloper();
+      }
+      match /galleryPlates/{plateId} {
+        allow get: if isValidId(plateId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(plateId) && isStaffOf(schoolId)
+          && isValidGalleryPlate(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(plateId) && isStaffOf(schoolId)
+          && isValidGalleryPlate(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['albumName', 'plateType', 'title', 'caption', 'mediaUrl', 'dateBs', 'highlights', 'updatedAt']);
+        allow delete: if isValidId(plateId) && isStaffOf(schoolId);
+      }
+      match /questions/{questionId} {
+        allow get: if isValidId(questionId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(questionId) && isStaffOf(schoolId)
+          && isValidQuestion(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(questionId) && isStaffOf(schoolId)
+          && isValidQuestion(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['grade', 'subject', 'academicYearBs', 'term', 'title', 'fullMarks', 'passMarks', 'contentText', 'attachmentName', 'attachmentDataUrl', 'teacherName', 'updatedAt']);
+        allow delete: if isValidId(questionId) && isStaffOf(schoolId);
+      }
+      match /staff/{staffId} {
+        allow get: if isValidId(staffId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(staffId) && isStaffOf(schoolId)
+          && isValidStaff(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(staffId) && isStaffOf(schoolId)
+          && isValidStaff(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'fullName', 'fullNameNp', 'gender', 'caste', 'mobile', 'email',
+            'designation', 'level', 'postType', 'sheetrollNo', 'licenseNo', 'qualification',
+            'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects', 'updatedAt'
+          ]);
+        allow delete: if isValidId(staffId) && isStaffOf(schoolId);
+      }
+      match /customSubjects/{subjectId} {
+        allow get: if isValidId(subjectId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(subjectId) && isStaffOf(schoolId)
+          && isValidCustomSubject(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(subjectId) && isStaffOf(schoolId);
+      }
+      match /studentDemographics/{demoId} {
+        allow get: if isValidId(demoId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(demoId) && isStaffOf(schoolId)
+          && isValidDemographic(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(demoId) && isStaffOf(schoolId)
+          && isValidDemographic(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['grade', 'orderIndex', 'academicYearBs', 'girls', 'boys', 'janajati', 'dalit', 'brahmin', 'chhetri', 'others', 'updatedAt']);
+        allow delete: if isValidId(demoId) && isStaffOf(schoolId);
+      }
+      match /students/{studentId} {
+        allow get: if isValidId(studentId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(studentId) && isStaffOf(schoolId)
+          && isValidStudent(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(studentId) && isStaffOf(schoolId)
+          && isValidStudent(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['studentCode', 'fullName', 'fullNameNp', 'grade', 'rollNo', 'gender', 'caste', 'guardianName', 'guardianMobile', 'academicYearBs', 'updatedAt']);
+        allow delete: if isValidId(studentId) && isStaffOf(schoolId);
+      }
+      match /attendance/{attId} {
+        allow get: if isValidId(attId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(attId) && isStaffOf(schoolId)
+          && isValidAttendance(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(attId) && isStaffOf(schoolId)
+          && isValidAttendance(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isDeveloper() ||
+            (existing().isLocked == false && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'days', 'lastScanTime', 'isLocked', 'updatedAt']))
+          );
+        allow delete: if isValidId(attId) && isDeveloper();
+      }
+      match /leaveRequests/{leaveId} {
+        allow get: if isValidId(leaveId) && (isStaffOf(schoolId) || (isSchoolMemberOf(schoolId) && existing().requestedByUid == request.auth.uid));
+        allow list: if isStaffOf(schoolId) || (isSchoolMemberOf(schoolId) && existing().requestedByUid == request.auth.uid);
+        allow create: if isValidId(leaveId) && isSchoolMemberOf(schoolId)
+          && isValidLeaveRequest(incoming())
+          && incoming().requestedByUid == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(leaveId) && isStaffOf(schoolId)
+          && isValidLeaveRequest(incoming())
+          && incoming().requestedByUid == existing().requestedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'routedToTeacher', 'updatedAt']);
+        allow delete: if isValidId(leaveId) && (isDeveloper() || existing().requestedByUid == request.auth.uid);
+      }
+      match /trashBin/{trashId} {
+        allow get: if isValidId(trashId) && isDeveloper();
+        allow list: if isDeveloper() && existing().deletedByUid is string;
+        allow create: if isValidId(trashId) && isStaffOf(schoolId)
+          && isValidTrashItem(incoming())
+          && incoming().deletedByUid == request.auth.uid
+          && incoming().deletedByEmail == request.auth.token.email
+          && incoming().deletedAt == request.time;
+        allow delete: if isValidId(trashId) && isDeveloper();
+      }
+      match /signedLeaves/{leaveId} {
+        allow get: if isValidId(leaveId) && (isStaffOf(schoolId) || (isSchoolMemberOf(schoolId) && existing().submittedByUid == request.auth.uid));
+        allow list: if isStaffOf(schoolId) || (isSchoolMemberOf(schoolId) && existing().submittedByUid == request.auth.uid);
+        allow create: if isValidId(leaveId) && isSchoolMemberOf(schoolId)
+          && isValidSignedLeave(incoming())
+          && incoming().submittedByUid == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(leaveId) && isStaffOf(schoolId)
+          && isValidSignedLeave(incoming())
+          && incoming().submittedByUid == existing().submittedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isDeveloper() ||
+            (existing().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approverSignature', 'approverName', 'approverSignedAt', 'updatedAt']))
+          );
+        allow delete: if isValidId(leaveId) && (isDeveloper() || existing().submittedByUid == request.auth.uid);
+      }
+      match /markSheets/{sheetId} {
+        allow get: if isValidId(sheetId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(sheetId) && isStaffOf(schoolId)
+          && isValidMarkSheet(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(sheetId) && isStaffOf(schoolId)
+          && isValidMarkSheet(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isDeveloper() ||
+            (existing().isLocked == false
+              && (existing().assignedTeacherUid == request.auth.uid || existing().assignedTeacherEmail == request.auth.token.email || isHeadOf(schoolId))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'isLocked', 'assignedTeacherUid', 'assignedTeacherEmail', 'assignedTeacherName', 'updatedAt']))
+          );
+        allow delete: if isValidId(sheetId) && (isDeveloper() || (isHeadOf(schoolId) && existing().isLocked == false));
+      }
+      match /calendarMonths/{monthDocId} {
+        allow get: if isValidId(monthDocId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(monthDocId) && isStaffOf(schoolId)
+          && isValidCalendarMonth(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(monthDocId) && isStaffOf(schoolId)
+          && isValidCalendarMonth(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['startWeekday', 'totalDays', 'monthName', 'yearBs', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(monthDocId) && isDeveloper();
+      }
+      match /calendarEvents/{eventId} {
+        allow get: if isValidId(eventId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(eventId) && isStaffOf(schoolId)
+          && isValidCalendarEvent(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(eventId) && isStaffOf(schoolId)
+          && isValidCalendarEvent(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['monthIndex', 'day', 'yearBs', 'title', 'eventType', 'meetingSubtype', 'illustrationKey', 'customImageUrl', 'color', 'notes', 'sourceActivityId', 'updatedAt']);
+        allow delete: if isValidId(eventId) && isStaffOf(schoolId);
+      }
+      match /barshikotsavDays/{dayId} {
+        allow get: if isValidId(dayId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(dayId) && isStaffOf(schoolId)
+          && isValidBarshikotsavDay(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(dayId) && isStaffOf(schoolId)
+          && isValidBarshikotsavDay(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['dayOrder', 'dayLabel', 'dateBs', 'timeRange', 'venue', 'programmes', 'updatedAt']);
+        allow delete: if isValidId(dayId) && isStaffOf(schoolId);
+      }
+      match /activities/{actId} {
+        allow get: if isValidId(actId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(actId) && isStaffOf(schoolId)
+          && isValidActivity(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(actId) && isStaffOf(schoolId)
+          && isValidActivity(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'dateBs', 'monthIndex', 'day', 'venue', 'coordinator', 'participants', 'outcome', 'illustrationKey', 'attachmentName', 'attachmentUrl', 'syncToCalendar', 'updatedAt']);
+        allow delete: if isValidId(actId) && isStaffOf(schoolId);
+      }
+      match /customTables/{tableId} {
+        allow get: if isValidId(tableId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(tableId) && isStaffOf(schoolId)
+          && isValidCustomTable(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tableId) && isStaffOf(schoolId)
+          && isValidCustomTable(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['tableTitle', 'description', 'columns', 'rows', 'updatedAt']);
+        allow delete: if isValidId(tableId) && isStaffOf(schoolId);
+      }
+      match /meetingMinutes/{minuteId} {
+        allow get: if isValidId(minuteId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(minuteId) && isSchoolMemberOf(schoolId)
+          && isValidMinute(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(minuteId) && isSchoolMemberOf(schoolId)
+          && isValidMinute(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isDeveloper() ||
+            (existing().isFinalized == false && incoming().diff(existing()).affectedKeys().hasOnly(['meetingNo', 'dateBs', 'timeStr', 'chairperson', 'agendas', 'decisions', 'participants', 'isFinalized', 'updatedAt']))
+          );
+        allow delete: if isValidId(minuteId) && (isDeveloper() || (isStaffOf(schoolId) && existing().isFinalized == false));
+      }
+      match /minuteComments/{commentId} {
+        allow get: if isValidId(commentId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(commentId) && isSchoolMemberOf(schoolId)
+          && isValidMinuteComment(incoming())
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(commentId) && (isDeveloper() || existing().senderUid == request.auth.uid);
+      }
+      match /feeRecords/{recId} {
+        allow get: if isValidId(recId) && isStaffOf(schoolId);
+        allow list: if isStaffOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(recId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && isNonEmptyStr(incoming().studentName, 160)
+          && isNonNegNum(incoming().totalAmount, 10000000)
+          && isNonNegNum(incoming().paidAmount, 10000000)
+          && isNonNegNum(incoming().dueAmount, 10000000)
+          && incoming().status in ['paid', 'partial', 'due']
+          && incoming().paymentMethod in ['cash', 'esewa', 'khalti', 'bank']
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(recId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(recId) && isStaffOf(schoolId);
+      }
+      match /ledgerEntries/{entryId} {
+        allow get: if isValidId(entryId) && isStaffOf(schoolId);
+        allow list: if isStaffOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(entryId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && incoming().entryType in ['income', 'expense']
+          && isNonEmptyStr(incoming().particulars, 240)
+          && isNonNegNum(incoming().amount, 100000000)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(entryId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(entryId) && isStaffOf(schoolId);
+      }
+      match /libraryBooks/{bookId} {
+        allow get: if isValidId(bookId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(bookId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && isNonEmptyStr(incoming().title, 200)
+          && isNonNegNum(incoming().totalCopies, 10000)
+          && isNonNegNum(incoming().availableCopies, 10000)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(bookId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(bookId) && isStaffOf(schoolId);
+      }
+      match /libraryLoans/{loanId} {
+        allow get: if isValidId(loanId) && isStaffOf(schoolId);
+        allow list: if isStaffOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(loanId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && isNonEmptyStr(incoming().borrowerName, 160)
+          && incoming().status in ['issued', 'returned']
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(loanId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(loanId) && isStaffOf(schoolId);
+      }
+      match /inventoryItems/{itemId} {
+        allow get: if isValidId(itemId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(itemId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && isNonEmptyStr(incoming().name, 200)
+          && isNonNegNum(incoming().quantity, 1000000)
+          && incoming().condition in ['good', 'fair', 'damaged']
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(itemId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(itemId) && isStaffOf(schoolId);
+      }
+      match /issuedCertificates/{certId} {
+        allow get: if isValidId(certId) && isStaffOf(schoolId);
+        allow list: if isStaffOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(certId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && incoming().certType in ['character', 'transfer', 'recommendation', 'appreciation']
+          && incoming().language in ['np', 'en']
+          && isNonEmptyStr(incoming().studentName, 160)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(certId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(certId) && isStaffOf(schoolId);
+      }
+      match /parentNotices/{noticeId} {
+        allow get: if isValidId(noticeId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(noticeId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && incoming().category in ['absent', 'exam', 'result', 'meeting', 'general']
+          && isNonEmptyStr(incoming().title, 200)
+          && isNonEmptyStr(incoming().message, 3000)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(noticeId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(noticeId) && isStaffOf(schoolId);
+      }
+      match /admissionApplications/{appId} {
+        allow get: if isValidId(appId) && (isStaffOf(schoolId) || (isSchoolMemberOf(schoolId) && existing().submittedByUid == request.auth.uid));
+        allow list: if isStaffOf(schoolId) || (isSchoolMemberOf(schoolId) && existing().submittedByUid == request.auth.uid);
+        allow create: if isValidId(appId) && isSchoolMemberOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().submittedByUid == request.auth.uid
+          && incoming().status == 'pending'
+          && isNonEmptyStr(incoming().studentName, 160)
+          && isNonEmptyStr(incoming().guardianName, 160)
+          && isNonEmptyStr(incoming().phone, 40)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(appId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(appId) && isStaffOf(schoolId);
+      }
+      match /busRoutes/{routeId} {
+        allow get: if isValidId(routeId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(routeId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdBy == request.auth.uid
+          && isNonEmptyStr(incoming().routeName, 160)
+          && isNonNegNum(incoming().monthlyFareNpr, 1000000)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(routeId) && isStaffOf(schoolId)
+          && incoming().visibility == 'school'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(routeId) && isStaffOf(schoolId);
+      }
+      match /classNotes/{noteId} {
+        allow get: if isValidId(noteId) && isSchoolMemberOf(schoolId);
+        allow list: if isSchoolMemberOf(schoolId) && existing().visibility == 'school';
+        allow create: if isValidId(noteId) && isStaffOf(schoolId)
+          && isValidClassNote(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(noteId) && isStaffOf(schoolId)
+          && isValidClassNote(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'grade', 'subject', 'chapter', 'title', 'noteType', 'noteText',
+            'attachmentName', 'attachmentType', 'attachmentDataUrl', 'externalUrl',
+            'dateBs', 'teacherName', 'updatedAt'
+          ]);
+        allow delete: if isValidId(noteId) && isStaffOf(schoolId);
+      }
     }
   }
 }

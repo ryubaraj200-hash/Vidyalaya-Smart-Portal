@@ -1,15 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, Move, Printer, RotateCcw, Save, Trash2 } from 'lucide-react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-} from 'firebase/firestore';
+import { deleteDoc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import {
   EmblemPos,
   HeadTeacherSeal,
@@ -18,7 +9,7 @@ import {
 } from '../components/SchoolEmblems';
 import { GRADE_LEVELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { limit } from '../lib/utils';
 import { CertificateType, IssuedCertificate } from '../types/portal';
 
@@ -78,7 +69,7 @@ export function CertificatesModule() {
   useEffect(() => {
     if (!isStaff) return;
     return onSnapshot(
-      query(collection(db, 'issuedCertificates'), where('visibility', '==', 'school'), limit(200)),
+      query(schoolCol('issuedCertificates'), where('visibility', '==', 'school'), limit(200)),
       (snap) => {
         const items = snap.docs.map((d) => ({
           id: d.id,
@@ -132,7 +123,7 @@ export function CertificatesModule() {
     setSaving(true);
     try {
       const id = generateDocId('cert');
-      await setDoc(doc(db, 'issuedCertificates', id), {
+      await setDoc(schoolDoc('issuedCertificates', id), {
         serialNo,
         certType,
         language,
@@ -585,7 +576,7 @@ export function CertificatesModule() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void deleteDoc(doc(db, 'issuedCertificates', c.id))}
+                        onClick={() => void deleteDoc(schoolDoc('issuedCertificates', c.id))}
                         className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5 inline" />

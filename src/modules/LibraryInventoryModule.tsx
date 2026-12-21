@@ -8,19 +8,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { deleteDoc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { limit } from '../lib/utils';
 import { InventoryItem, LibraryBook, LibraryLoan } from '../types/portal';
 
@@ -62,19 +52,19 @@ export function LibraryInventoryModule() {
 
   useEffect(() => {
     const u1 = onSnapshot(
-      query(collection(db, 'libraryBooks'), where('visibility', '==', 'school'), limit(300)),
+      query(schoolCol('libraryBooks'), where('visibility', '==', 'school'), limit(300)),
       (snap) => setBooks(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LibraryBook, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'libraryBooks')
     );
     const u2 = onSnapshot(
-      query(collection(db, 'inventoryItems'), where('visibility', '==', 'school'), limit(300)),
+      query(schoolCol('inventoryItems'), where('visibility', '==', 'school'), limit(300)),
       (snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<InventoryItem, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'inventoryItems')
     );
     let u3: (() => void) | null = null;
     if (isStaff) {
       u3 = onSnapshot(
-        query(collection(db, 'libraryLoans'), where('visibility', '==', 'school'), limit(300)),
+        query(schoolCol('libraryLoans'), where('visibility', '==', 'school'), limit(300)),
         (snap) => setLoans(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LibraryLoan, 'id'>) }))),
         (err) => handleFirestoreError(err, OperationType.LIST, 'libraryLoans')
       );
@@ -92,7 +82,7 @@ export function LibraryInventoryModule() {
     const copies = Math.max(1, Number(bCopies) || 1);
     try {
       const id = generateDocId('book');
-      await setDoc(doc(db, 'libraryBooks', id), {
+      await setDoc(schoolDoc('libraryBooks', id), {
         bookCode: bCode.trim() || `BK-${String(books.length + 1).padStart(3, '0')}`,
         title: bTitle.trim().slice(0, 200),
         author: bAuthor.trim().slice(0, 140),
@@ -125,7 +115,7 @@ export function LibraryInventoryModule() {
     }
     try {
       const id = generateDocId('loan');
-      await setDoc(doc(db, 'libraryLoans', id), {
+      await setDoc(schoolDoc('libraryLoans', id), {
         bookId: book.id,
         bookTitle: book.title,
         borrowerName: lBorrower.trim().slice(0, 160),
@@ -139,7 +129,7 @@ export function LibraryInventoryModule() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      await updateDoc(doc(db, 'libraryBooks', book.id), {
+      await updateDoc(schoolDoc('libraryBooks', book.id), {
         availableCopies: Math.max(0, book.availableCopies - 1),
         updatedAt: serverTimestamp(),
       });
@@ -153,14 +143,14 @@ export function LibraryInventoryModule() {
 
   const handleReturnLoan = async (loan: LibraryLoan) => {
     try {
-      await updateDoc(doc(db, 'libraryLoans', loan.id), {
+      await updateDoc(schoolDoc('libraryLoans', loan.id), {
         status: 'returned',
         returnDateBs: `${schoolProfile.currentYearBs || '2083'}`,
         updatedAt: serverTimestamp(),
       });
       const book = books.find((b) => b.id === loan.bookId);
       if (book) {
-        await updateDoc(doc(db, 'libraryBooks', book.id), {
+        await updateDoc(schoolDoc('libraryBooks', book.id), {
           availableCopies: Math.min(book.totalCopies, book.availableCopies + 1),
           updatedAt: serverTimestamp(),
         });
@@ -176,7 +166,7 @@ export function LibraryInventoryModule() {
     if (!user || !iName.trim()) return;
     try {
       const id = generateDocId('inv');
-      await setDoc(doc(db, 'inventoryItems', id), {
+      await setDoc(schoolDoc('inventoryItems', id), {
         itemCode: iCode.trim() || `JN-${String(items.length + 1).padStart(3, '0')}`,
         name: iName.trim().slice(0, 200),
         category: iCategory.trim().slice(0, 80),
@@ -335,7 +325,7 @@ export function LibraryInventoryModule() {
                         <td className="px-4 py-3 text-right">
                           <button
                             type="button"
-                            onClick={() => void deleteDoc(doc(db, 'libraryBooks', b.id))}
+                            onClick={() => void deleteDoc(schoolDoc('libraryBooks', b.id))}
                             className="p-1.5 text-slate-400 hover:text-rose-700 rounded cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -461,7 +451,7 @@ export function LibraryInventoryModule() {
                         <td className="px-4 py-3 text-right">
                           <button
                             type="button"
-                            onClick={() => void deleteDoc(doc(db, 'inventoryItems', it.id))}
+                            onClick={() => void deleteDoc(schoolDoc('inventoryItems', it.id))}
                             className="p-1.5 text-slate-400 hover:text-rose-700 rounded cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />

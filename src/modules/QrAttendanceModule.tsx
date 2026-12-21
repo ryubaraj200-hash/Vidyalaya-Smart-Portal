@@ -1,17 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Camera,
   CheckCircle2,
@@ -26,7 +16,7 @@ import {
 } from 'lucide-react';
 import { BS_MONTHS, GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType, sanitizeDocId } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
 import { exportRowsToCsv, playConfirmationChime } from '../lib/utils';
 import {
   AttendanceMark,
@@ -80,7 +70,7 @@ export function QrAttendanceModule() {
 
   useEffect(() => {
     const u1 = onSnapshot(
-      query(collection(db, 'students'), where('visibility', '==', 'school'), limit(250)),
+      query(schoolCol('students'), where('visibility', '==', 'school'), limit(250)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<Student, 'id'>) }))
@@ -91,7 +81,7 @@ export function QrAttendanceModule() {
     );
 
     const u2 = onSnapshot(
-      query(collection(db, 'attendance'), where('visibility', '==', 'school'), limit(300)),
+      query(schoolCol('attendance'), where('visibility', '==', 'school'), limit(300)),
       (snap) => {
         setAttendanceDocs(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceMonth, 'id'>) }))
@@ -101,7 +91,7 @@ export function QrAttendanceModule() {
     );
 
     const u4 = onSnapshot(
-      query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100)),
+      query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100)),
       (snap) => {
         setStaffList(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StaffRecord, 'id'>) })));
       },
@@ -118,8 +108,8 @@ export function QrAttendanceModule() {
   useEffect(() => {
     if (!user) return;
     const qLeaves = isStaff
-      ? query(collection(db, 'leaveRequests'), where('visibility', '==', 'school'), limit(100))
-      : query(collection(db, 'leaveRequests'), where('requestedByUid', '==', user.uid), limit(50));
+      ? query(schoolCol('leaveRequests'), where('visibility', '==', 'school'), limit(100))
+      : query(schoolCol('leaveRequests'), where('requestedByUid', '==', user.uid), limit(50));
     const u3 = onSnapshot(
       qLeaves,
       (snap) => {
@@ -193,13 +183,13 @@ export function QrAttendanceModule() {
     const nextDays = { ...(existing?.days || {}), [String(day)]: mark };
     try {
       if (existing) {
-        await updateDoc(doc(db, 'attendance', attId), {
+        await updateDoc(schoolDoc('attendance', attId), {
           days: nextDays,
           lastScanTime: fromScan ? nowTime : existing.lastScanTime || nowTime,
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(doc(db, 'attendance', attId), {
+        await setDoc(schoolDoc('attendance', attId), {
           studentId: stu.id,
           studentName: stu.fullName,
           grade: stu.grade,
@@ -231,7 +221,7 @@ export function QrAttendanceModule() {
       const attId = sanitizeDocId(`${s.id}_${schoolProfile.academicYearBs}_${monthKey}`);
       const existing = attendanceDocs.find((a) => a.id === attId);
       if (existing) {
-        await updateDoc(doc(db, 'attendance', attId), {
+        await updateDoc(schoolDoc('attendance', attId), {
           isLocked: !anyLocked,
           updatedAt: serverTimestamp(),
         });
@@ -322,7 +312,7 @@ export function QrAttendanceModule() {
     );
     const id = generateDocId('leave');
     try {
-      await setDoc(doc(db, 'leaveRequests', id), {
+      await setDoc(schoolDoc('leaveRequests', id), {
         studentId: stu.id,
         studentName: stu.fullName,
         grade: stu.grade,
@@ -347,7 +337,7 @@ export function QrAttendanceModule() {
 
   const handleLeaveDecision = async (req: LeaveRequest, decision: 'approved' | 'rejected') => {
     try {
-      await updateDoc(doc(db, 'leaveRequests', req.id), {
+      await updateDoc(schoolDoc('leaveRequests', req.id), {
         status: decision,
         updatedAt: serverTimestamp(),
       });

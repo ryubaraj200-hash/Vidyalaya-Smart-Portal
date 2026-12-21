@@ -1,9 +1,9 @@
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   DEFAULT_SCHOOL_PROFILE,
   GENERATED_IMAGES,
 } from '../constants/school';
-import { auth, db, sanitizeDocId } from './firebase';
+import { auth, sanitizeDocId, schoolDoc } from './firebase';
 
 async function safeSeedDoc(
   colName: string,
@@ -11,7 +11,7 @@ async function safeSeedDoc(
   data: Record<string, unknown>,
   hasCreatedBy = true
 ) {
-  const ref = doc(db, colName, id);
+  const ref = schoolDoc(colName, id);
   const snap = await getDoc(ref);
   if (snap.exists()) {
     const prev = snap.data();

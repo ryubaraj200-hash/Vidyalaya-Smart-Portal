@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import {
-  collection,
-  deleteDoc,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  where,
-} from 'firebase/firestore';
-import {
+  Building2,
   Download,
   Eye,
   HeartHandshake,
@@ -21,16 +14,17 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { MemberApprovalsPanel } from '../components/MemberApprovalsPanel';
 import { ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, DEFAULT_SCHOOL_ID, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import {
   downloadFullBackupJson,
   formatTimestamp,
   restoreFromTrash,
 } from '../lib/utils';
-import { SupportContribution, TrashItem, UserRole } from '../types/portal';
+import { SchoolRecord, SupportContribution, TrashItem, UserRole } from '../types/portal';
 
 export function DeveloperControlPanel() {
-  const { isDeveloper, schoolProfile, viewAsRole, setViewAsRole, notify } = usePortal();
+  const { isDeveloper, activeSchoolId, switchDeveloperSchool, schoolProfile, viewAsRole, setViewAsRole, notify } = usePortal();
+  const [schools, setSchools] = useState<SchoolRecord[]>([]);
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [contributions, setContributions] = useState<SupportContribution[]>([]);
   const [previewScreenshot, setPreviewScreenshot] = useState<SupportContribution | null>(null);
@@ -42,7 +36,7 @@ export function DeveloperControlPanel() {
     if (!isDeveloper) return;
 
     const u1 = onSnapshot(
-      query(collection(db, 'trashBin'), where('deletedByUid', '!=', ''), limit(150)),
+      query(schoolCol('trashBin'), where('deletedByUid', '!=', ''), limit(150)),
       (snap) => {
         const list = snap.docs.map((d) => ({
           id: d.id,
@@ -66,11 +60,25 @@ export function DeveloperControlPanel() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'supportContributions')
     );
 
+    const uSchools = onSnapshot(
+      query(collection(db, 'schools'), where('active', '==', true), limit(100)),
+      (snap) => {
+        setSchools(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<SchoolRecord, 'id'>),
+          }))
+        );
+      },
+      (err) => console.warn('schools list notice:', err.message)
+    );
+
     return () => {
       u1();
       u3();
+      uSchools();
     };
-  }, [isDeveloper]);
+  }, [isDeveloper, activeSchoolId]);
 
   if (!isDeveloper) {
     return (
@@ -109,7 +117,7 @@ export function DeveloperControlPanel() {
     if (!permTarget) return;
     try {
       await downloadFullBackupJson(schoolProfile.schoolNameEn);
-      await deleteDoc(doc(db, 'trashBin', permTarget.id));
+      await deleteDoc(schoolDoc('trashBin', permTarget.id));
       notify(`Auto-backup downloaded & "${permTarget.recordLabel}" permanently deleted.`, 'success');
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `trashBin/${permTarget.id}`);
@@ -122,7 +130,7 @@ export function DeveloperControlPanel() {
     try {
       await downloadFullBackupJson(schoolProfile.schoolNameEn);
       for (const item of trash) {
-        await deleteDoc(doc(db, 'trashBin', item.id));
+        await deleteDoc(schoolDoc('trashBin', item.id));
       }
       notify('Auto-backup downloaded & Trash Bin permanently emptied.', 'success');
     } catch (err) {
@@ -161,6 +169,67 @@ export function DeveloperControlPanel() {
           )}
         </div>
       </div>
+
+      {/* Multi-School Switcher */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-[#0f2744]" />
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Registered Schools ({schools.length + 1})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Switch between the main school and any newly self-registered school to manage or inspect its isolated workspace.
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
+            Active: {activeSchoolId}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => switchDeveloperSchool(DEFAULT_SCHOOL_ID)}
+            className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+              activeSchoolId === DEFAULT_SCHOOL_ID
+                ? 'bg-[#0f2744] text-white border-[#0f2744]'
+                : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <p className="text-xs font-bold">Main School (Default)</p>
+            <p className={`text-[10px] font-mono mt-0.5 ${activeSchoolId === DEFAULT_SCHOOL_ID ? 'text-slate-300' : 'text-slate-500'}`}>
+              ID: {DEFAULT_SCHOOL_ID}
+            </p>
+          </button>
+
+          {schools.map((sch) => {
+            const isActive = activeSchoolId === sch.id;
+            return (
+              <button
+                key={sch.id}
+                type="button"
+                onClick={() => switchDeveloperSchool(sch.id)}
+                className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0f2744] text-white border-[#0f2744]'
+                    : 'bg-white text-slate-800 border-slate-200 hover:border-[#0f2744]/40'
+                }`}
+              >
+                <p className="text-xs font-bold truncate">{sch.name}</p>
+                <p className={`text-[10px] mt-0.5 truncate ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                  {sch.iemisCode ? `IEMIS: ${sch.iemisCode}` : sch.address || sch.id}
+                </p>
+                <p className={`text-[10px] font-mono truncate ${isActive ? 'text-amber-300' : 'text-slate-400'}`}>
+                  {sch.id}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Role Preview Switcher */}
       <section className="bg-white border border-slate-200 rounded-xl p-6">

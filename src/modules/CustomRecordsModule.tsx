@@ -9,18 +9,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { exportRowsToCsv, limit, softDeleteToTrash } from '../lib/utils';
 import { CustomTableRecord } from '../types/portal';
 
@@ -101,7 +92,7 @@ export function CustomRecordsModule() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'customTables'),
+      schoolCol('customTables'),
       where('visibility', '==', 'school'),
       limit(100)
     );
@@ -128,7 +119,7 @@ export function CustomRecordsModule() {
     setSaving(true);
     try {
       const id = generateDocId('ctbl');
-      await setDoc(doc(db, 'customTables', id), {
+      await setDoc(schoolDoc('customTables', id), {
         tableTitle: preset.tableTitle,
         description: preset.description,
         columns: preset.columns,
@@ -162,7 +153,7 @@ export function CustomRecordsModule() {
     setSaving(true);
     try {
       if (editingMeta && activeTable) {
-        await updateDoc(doc(db, 'customTables', activeTable.id), {
+        await updateDoc(schoolDoc('customTables', activeTable.id), {
           tableTitle: formTitle.trim().slice(0, 180),
           description: formDesc.trim().slice(0, 600),
           columns: cols,
@@ -171,7 +162,7 @@ export function CustomRecordsModule() {
         notify('Table headings updated.');
       } else {
         const id = generateDocId('ctbl');
-        await setDoc(doc(db, 'customTables', id), {
+        await setDoc(schoolDoc('customTables', id), {
           tableTitle: formTitle.trim().slice(0, 180),
           description: formDesc.trim().slice(0, 600),
           columns: cols,
@@ -200,7 +191,7 @@ export function CustomRecordsModule() {
       return;
     }
     try {
-      await updateDoc(doc(db, 'customTables', activeTable.id), {
+      await updateDoc(schoolDoc('customTables', activeTable.id), {
         rows: nextRows,
         updatedAt: serverTimestamp(),
       });
@@ -230,7 +221,7 @@ export function CustomRecordsModule() {
       return;
     }
     try {
-      await updateDoc(doc(db, 'customTables', activeTable.id), {
+      await updateDoc(schoolDoc('customTables', activeTable.id), {
         columns: [...activeTable.columns, col],
         updatedAt: serverTimestamp(),
       });
@@ -244,7 +235,7 @@ export function CustomRecordsModule() {
   const handleRemoveColumn = async (col: string) => {
     if (!activeTable || activeTable.columns.length <= 1 || !isStaff) return;
     try {
-      await updateDoc(doc(db, 'customTables', activeTable.id), {
+      await updateDoc(schoolDoc('customTables', activeTable.id), {
         columns: activeTable.columns.filter((c) => c !== col),
         updatedAt: serverTimestamp(),
       });

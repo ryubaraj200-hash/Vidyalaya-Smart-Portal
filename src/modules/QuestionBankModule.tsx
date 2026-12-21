@@ -1,16 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   BookOpen,
   Download,
@@ -25,7 +14,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { readSmallFileAsDataUrl, softDeleteToTrash } from '../lib/utils';
 import { ExamTerm, QuestionPaper, StaffRecord } from '../types/portal';
 
@@ -58,7 +47,7 @@ export function QuestionBankModule() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'questions'),
+      schoolCol('questions'),
       where('visibility', '==', 'school'),
       limit(150)
     );
@@ -81,7 +70,7 @@ export function QuestionBankModule() {
     void (async () => {
       try {
         const stSnap = await getDocs(
-          query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100))
+          query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))
         );
         const match = stSnap.docs
           .map((d) => d.data() as StaffRecord)
@@ -117,7 +106,7 @@ export function QuestionBankModule() {
     if (!user) return;
     try {
       if (editing) {
-        await updateDoc(doc(db, 'questions', editing.id), {
+        await updateDoc(schoolDoc('questions', editing.id), {
           grade: form.grade,
           subject: form.subject,
           academicYearBs: form.academicYearBs.trim(),
@@ -133,7 +122,7 @@ export function QuestionBankModule() {
         notify('Question paper updated.', 'success');
       } else {
         const id = generateDocId('qp');
-        await setDoc(doc(db, 'questions', id), {
+        await setDoc(schoolDoc('questions', id), {
           grade: form.grade,
           subject: form.subject,
           academicYearBs: form.academicYearBs.trim(),

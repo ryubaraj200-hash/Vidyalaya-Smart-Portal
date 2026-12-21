@@ -1,12 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  collection,
-  getCountFromServer,
-  getDocs,
-  limit,
-  query,
-  where,
-} from 'firebase/firestore';
+import { getCountFromServer, getDocs, limit, query, where } from 'firebase/firestore';
 import {
   Bar,
   BarChart,
@@ -47,7 +40,7 @@ import {
 } from 'lucide-react';
 import { ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db } from '../lib/firebase';
+import { schoolCol } from '../lib/firebase';
 import { seedSampleSchoolData } from '../lib/seedData';
 import { ModuleId, StudentDemographic } from '../types/portal';
 
@@ -88,18 +81,18 @@ export function DashboardView({ onNavigate }: DashboardProps) {
         qSnap,
         galSnap,
       ] = await Promise.all([
-        getCountFromServer(query(collection(db, 'students'), where('visibility', '==', 'school'))),
-        getDocs(query(collection(db, 'studentDemographics'), where('visibility', '==', 'school'), limit(20))),
-        getDocs(query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100))),
-        getCountFromServer(query(collection(db, 'questions'), where('visibility', '==', 'school'))),
-        getCountFromServer(query(collection(db, 'galleryPlates'), where('visibility', '==', 'school'))),
+        getCountFromServer(query(schoolCol('students'), where('visibility', '==', 'school'))),
+        getDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20))),
+        getDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
+        getCountFromServer(query(schoolCol('questions'), where('visibility', '==', 'school'))),
+        getCountFromServer(query(schoolCol('galleryPlates'), where('visibility', '==', 'school'))),
       ]);
 
       let lettersCount = 0;
       if (canViewLetterhead) {
         try {
           const letSnap = await getCountFromServer(
-            query(collection(db, 'letters'), where('visibility', '==', 'school'))
+            query(schoolCol('letters'), where('visibility', '==', 'school'))
           );
           lettersCount = letSnap.data().count;
         } catch {
@@ -111,7 +104,7 @@ export function DashboardView({ onNavigate }: DashboardProps) {
       if (isDeveloper) {
         try {
           const tSnap = await getCountFromServer(
-            query(collection(db, 'trashBin'), where('deletedByUid', '!=', ''))
+            query(schoolCol('trashBin'), where('deletedByUid', '!=', ''))
           );
           trashCount = tSnap.data().count;
         } catch {

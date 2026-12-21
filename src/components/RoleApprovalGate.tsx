@@ -1,19 +1,28 @@
 import React, { useState } from 'react';
 import {
+  Building2,
   CheckCircle2,
   Clock,
   Edit3,
   GraduationCap,
   LogOut,
+  PlusCircle,
   ShieldAlert,
   UserCheck,
   Users,
   XCircle,
 } from 'lucide-react';
-import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { ROLE_LABELS } from '../constants/school';
+import { doc, getDoc, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { DEFAULT_SCHOOL_PROFILE, ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  db,
+  DEFAULT_SCHOOL_ID,
+  generateSchoolId,
+  handleFirestoreError,
+  OperationType,
+  setActiveSchoolId,
+} from '../lib/firebase';
 import { UserRole } from '../types/portal';
 
 const SELECTABLE_ROLES: Array<{
@@ -63,8 +72,25 @@ const SELECTABLE_ROLES: Array<{
 export function RoleApprovalGate() {
   const { user, userProfile, approvalStatus, logout, notify } = usePortal();
 
-  const hasSubmitted = Boolean(userProfile?.requestedRole);
-  const [editing, setEditing] = useState(!hasSubmitted || approvalStatus === 'rejected');
+  const hasSubmittedJoin = Boolean(userProfile?.requestedRole);
+  const [mode, setMode] = useState<'create' | 'join'>(hasSubmittedJoin ? 'join' : 'create');
+
+  // Create-new-school state (instant no-approval onboarding!)
+  const [schoolName, setSchoolName] = useState('');
+  const [iemisCode, setIemisCode] = useState('');
+  const [address, setAddress] = useState('');
+  const [creatorName, setCreatorName] = useState(
+    userProfile?.displayName || user?.displayName || ''
+  );
+  const [creatorRole, setCreatorRole] = useState<'head_teacher' | 'teacher'>('head_teacher');
+  const [creatorPhone, setCreatorPhone] = useState(userProfile?.phone || '');
+  const [creatingSchool, setCreatingSchool] = useState(false);
+
+  // Join-existing-school state
+  const [editing, setEditing] = useState(!hasSubmittedJoin || approvalStatus === 'rejected');
+  const [schoolCodeInput, setSchoolCodeInput] = useState(
+    userProfile?.schoolId && userProfile.schoolId !== '' ? userProfile.schoolId : ''
+  );
   const [selectedRole, setSelectedRole] = useState<UserRole>(
     (userProfile?.requestedRole as UserRole) || 'parent'
   );
@@ -75,13 +101,108 @@ export function RoleApprovalGate() {
   const [requestNote, setRequestNote] = useState(userProfile?.requestNote || '');
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmitRequest = async (e: React.FormEvent) => {
+  const handleCreateSchool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !schoolName.trim() || !creatorName.trim()) {
+      notify('कृपया विद्यालयको नाम र आफ्नो नाम लेख्नुहोस्।', 'error');
+      return;
+    }
+
+    setCreatingSchool(true);
+    try {
+      const cleanName = schoolName.trim().slice(0, 120);
+      const cleanIemis = iemisCode.trim().slice(0, 40);
+      const cleanAddress = address.trim().slice(0, 160);
+      const cleanCreator = creatorName.trim().slice(0, 120);
+      const cleanPhone = creatorPhone.trim().slice(0, 40);
+      const newSchoolId = generateSchoolId(cleanName);
+
+      const batch = writeBatch(db);
+      // 1. Register new isolated school record
+      batch.set(doc(db, 'schools', newSchoolId), {
+        name: cleanName,
+        iemisCode: cleanIemis,
+        address: cleanAddress,
+        ownerUid: user.uid,
+        ownerEmail: user.email || '',
+        active: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      // 2. Initialize isolated schoolProfile/main for this school
+      batch.set(doc(db, 'schools', newSchoolId, 'schoolProfile', 'main'), {
+        ...DEFAULT_SCHOOL_PROFILE,
+        schoolNameNp: cleanName,
+        schoolNameEn: cleanName,
+        province: '',
+        district: '',
+        palika: cleanAddress,
+        ward: '',
+        iemisCode: cleanIemis || '000000',
+        establishedYear: '',
+        headTeacherName: creatorRole === 'head_teacher' ? cleanCreator : '',
+        phone: cleanPhone,
+        email: user.email || '',
+        motto: '',
+        updatedBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      // 3. Grant creator immediate owner access to their brand-new school only
+      batch.update(doc(db, 'users', user.uid), {
+        displayName: cleanCreator,
+        schoolId: newSchoolId,
+        schoolName: cleanName,
+        role: creatorRole,
+        requestedRole: '',
+        approvalStatus: 'approved',
+        phone: cleanPhone,
+        requestNote: '',
+        updatedAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+      setActiveSchoolId(newSchoolId);
+      notify(
+        `बधाई छ! "${cleanName}" को छुट्टै पोर्टल तयार भयो — सिधै प्रवेश मिल्यो!`,
+        'success'
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'schools/create');
+    } finally {
+      setCreatingSchool(false);
+    }
+  };
+
+  const handleSubmitJoinRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !displayName.trim()) return;
+
+    const targetSchoolId = schoolCodeInput.trim() || DEFAULT_SCHOOL_ID;
+    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(targetSchoolId)) {
+      notify('कृपया सही School Code लेख्नुहोस्।', 'error');
+      return;
+    }
+
     setSubmitting(true);
     try {
+      let targetSchoolName = 'मुख्य विद्यालय (Main School)';
+      if (targetSchoolId !== DEFAULT_SCHOOL_ID) {
+        const schSnap = await getDoc(doc(db, 'schools', targetSchoolId));
+        if (!schSnap.exists()) {
+          notify('यो School Code फेला परेन। कृपया विद्यालयबाट पाएको सही Code जाँच्नुहोस्।', 'error');
+          setSubmitting(false);
+          return;
+        }
+        targetSchoolName = String(schSnap.data().name || targetSchoolId);
+      }
+
       await updateDoc(doc(db, 'users', user.uid), {
         displayName: displayName.trim().slice(0, 120),
+        schoolId: targetSchoolId,
+        schoolName: targetSchoolName.slice(0, 120),
         requestedRole: selectedRole,
         approvalStatus: 'pending',
         phone: phone.trim().slice(0, 40),
@@ -89,7 +210,7 @@ export function RoleApprovalGate() {
         updatedAt: serverTimestamp(),
       });
       setEditing(false);
-      notify('तपाईंको अनुरोध विद्यालय स्वीकृतिका लागि पठाइएको छ।', 'success');
+      notify(`तपाईंको अनुरोध "${targetSchoolName}" को Member Approvals मा पठाइएको छ।`, 'success');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
     } finally {
@@ -125,124 +246,278 @@ export function RoleApprovalGate() {
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
-          {!editing && approvalStatus === 'pending' && (
-            <div className="text-center space-y-4 py-4">
-              <div className="w-14 h-14 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-                <Clock className="w-7 h-7" />
-              </div>
-              <div className="space-y-1.5">
-                <h2 className="text-xl font-bold text-slate-900 font-devanagari">
-                  विद्यालय स्वीकृतिको पर्खाइमा छ
-                </h2>
-                <p className="text-sm text-slate-600 font-devanagari max-w-md mx-auto">
-                  Developer, Head Teacher, Focal Person वा Vice Focal Person ले तपाईंको अनुरोध स्वीकृत गर्नेबित्तिकै यो पेज स्वतः खुल्नेछ।
+        {/* Mode Switcher Tabs */}
+        <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50">
+          <button
+            type="button"
+            onClick={() => setMode('create')}
+            className={`px-4 py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer font-devanagari ${
+              mode === 'create'
+                ? 'bg-white text-emerald-800 border-b-2 border-emerald-600'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <PlusCircle className="w-4 h-4 shrink-0" />
+            <span>नयाँ विद्यालय दर्ता (सिधै प्रवेश)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('join')}
+            className={`px-4 py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer font-devanagari ${
+              mode === 'join'
+                ? 'bg-white text-[#0f2744] border-b-2 border-[#0f2744]'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Building2 className="w-4 h-4 shrink-0" />
+            <span>पहिलेकै विद्यालयमा जोडिनुहोस्</span>
+          </button>
+        </div>
+
+        <div className="p-6">
+          {mode === 'create' ? (
+            <form onSubmit={(e) => void handleCreateSchool(e)} className="space-y-4">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3">
+                <p className="text-xs font-bold text-emerald-950 font-devanagari">
+                  बिना लिङ्क, बिना Approval — तुरुन्तै आफ्नै विद्यालयको छुट्टै पोर्टल सुरु गर्नुहोस्!
+                </p>
+                <p className="text-[11px] text-emerald-800 mt-0.5 font-devanagari">
+                  तपाईंको विद्यालयको सबै डाटा पूर्ण रूपमा गोप्य र अरू विद्यालयबाट छुट्टै रहनेछ। भित्र गएर शिक्षक/अभिभावक/SMC/PTA थप्न सक्नुहुन्छ।
                 </p>
               </div>
 
-              <div className="max-w-sm mx-auto bg-slate-50 border border-slate-200 rounded-xl p-4 text-left space-y-2 text-xs">
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">नाम:</span>
-                  <span className="font-semibold text-slate-900">{userProfile?.displayName}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
+                    विद्यालयको नाम (School Name) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={schoolName}
+                    onChange={(e) => setSchoolName(e.target.value)}
+                    placeholder="उदा: श्री सरस्वती माध्यमिक विद्यालय"
+                    className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  />
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">माग गरिएको रोल:</span>
-                  <span className="font-bold text-[#0f2744] font-devanagari">
-                    {ROLE_LABELS[activeReqRole]?.np || activeReqRole} ({ROLE_LABELS[activeReqRole]?.en})
-                  </span>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
+                    ठेगाना / पालिका (Address)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="उदा: दिक्तेल रूपाकोट मझुवागढी न.पा."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  />
                 </div>
-                {userProfile?.phone && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">मोबाइल:</span>
-                    <span className="font-mono text-slate-800">{userProfile.phone}</span>
-                  </div>
-                )}
-                {userProfile?.requestNote && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">विवरण:</span>
-                    <span className="text-slate-800 text-right">{userProfile.requestNote}</span>
-                  </div>
-                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
+                    IEMIS Code (ऐच्छिक)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={iemisCode}
+                    onChange={(e) => setIemisCode(e.target.value)}
+                    placeholder="उदा: 140120045"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
+                    तपाईंको पूरा नाम *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={creatorName}
+                    onChange={(e) => setCreatorName(e.target.value)}
+                    placeholder="प्र.अ. / फोकल पर्सनको नाम"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
+                    सम्पर्क नम्बर (ऐच्छिक)
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={40}
+                    value={creatorPhone}
+                    onChange={(e) => setCreatorPhone(e.target.value)}
+                    placeholder="98XXXXXXXX"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-devanagari">
+                  तपाईंको पद छान्नुहोस्
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setCreatorRole('head_teacher')}
+                    className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                      creatorRole === 'head_teacher'
+                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950 ring-1 ring-emerald-600'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <ShieldAlert className="w-4 h-4 shrink-0 text-emerald-700" />
+                    <div>
+                      <p className="text-xs font-bold font-devanagari">प्रधानाध्यापक (Head Teacher)</p>
+                      <p className="text-[10px] text-slate-500">पूर्ण प्रशासन अधिकार</p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreatorRole('teacher')}
+                    className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                      creatorRole === 'teacher'
+                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950 ring-1 ring-emerald-600'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <GraduationCap className="w-4 h-4 shrink-0 text-emerald-700" />
+                    <div>
+                      <p className="text-xs font-bold font-devanagari">फोकल पर्सन (Focal Person)</p>
+                      <p className="text-[10px] text-slate-500">व्यवस्थापन तथा सदस्य स्वीकृति</p>
+                    </div>
+                  </button>
+                </div>
               </div>
 
               <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
+                type="submit"
+                disabled={creatingSchool}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-50 font-devanagari"
               >
-                <Edit3 className="w-3.5 h-3.5" /> अनुरोध सच्याउनुहोस् (Edit Request)
+                <PlusCircle className="w-4 h-4" />
+                {creatingSchool ? 'तपाईंको विद्यालय तयार हुँदैछ...' : 'आफ्नो विद्यालय सुरु गर्नुहोस् (अटो लगइन)'}
               </button>
+            </form>
+          ) : approvalStatus === 'pending' && hasSubmittedJoin && !editing ? (
+            <div className="text-center py-6 space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 mx-auto flex items-center justify-center">
+                <Clock className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-bold text-slate-900 font-devanagari">
+                  तपाईंको अनुरोध स्वीकृतिको प्रतीक्षामा छ
+                </h2>
+                <p className="text-sm text-slate-600 max-w-md mx-auto">
+                  विद्यालय: <span className="font-semibold text-slate-900">{userProfile?.schoolName || userProfile?.schoolId || 'Main School'}</span>
+                </p>
+                <p className="text-sm text-slate-600 max-w-md mx-auto">
+                  तपाईंले{' '}
+                  <span className="font-semibold text-[#0f2744]">
+                    {ROLE_LABELS[activeReqRole]?.np || ROLE_LABELS[activeReqRole]?.en || activeReqRole}
+                  </span>{' '}
+                  पदको लागि अनुरोध पठाउनुभएको छ। सम्बन्धित विद्यालयको Head Teacher / Focal Person ले स्वीकृत (Approve) गर्नासाथ पोर्टल स्वतः खुल्नेछ।
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>तपाईंको अनुरोध सुरक्षित छ — Approve हुनासाथ यो पेज स्वतः खुल्छ।</span>
+              </div>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" /> अनुरोध सच्याउनुहोस्
+                </button>
+              </div>
             </div>
-          )}
-
-          {editing && (
-            <form onSubmit={(e) => void handleSubmitRequest(e)} className="space-y-5">
+          ) : (
+            <form onSubmit={(e) => void handleSubmitJoinRequest(e)} className="space-y-4">
               {approvalStatus === 'rejected' && (
-                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-devanagari">
-                  <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs">
+                  <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-bold">अघिल्लो अनुरोध स्वीकृत भएन।</p>
-                    <p>कृपया सही रोल र विवरण भरेर पुनः अनुरोध पठाउनुहोस्।</p>
+                    <p className="font-bold">अघिल्लो अनुरोध अस्वीकृत / ब्लक गरिएको छ।</p>
+                    <p className="text-rose-800 mt-0.5">
+                      सही विवरण र School Code भरेर पुनः अनुरोध पठाउन सक्नुहुन्छ।
+                    </p>
                   </div>
                 </div>
               )}
 
               <div>
-                <h2 className="text-lg font-bold text-[#0f2744] font-devanagari">
-                  आफ्नो भूमिका (Role) छान्नुहोस्
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Developer, Head Teacher, Focal Person वा Vice Focal Person ले स्वीकृत गरेपछि मात्र तपाईं पोर्टलमा प्रवेश गर्न सक्नुहुनेछ।
+                <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
+                  विद्यालयको School Code (यदि छ भने)
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={schoolCodeInput}
+                  onChange={(e) => setSchoolCodeInput(e.target.value)}
+                  placeholder="खाली राखे मुख्य विद्यालयमा अनुरोध जान्छ"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f2744]/20 focus:border-[#0f2744]"
+                />
+                <p className="text-[11px] text-slate-500 mt-1 font-devanagari">
+                  तपाईंको विद्यालयको Head Teacher / Focal Person बाट पाएको School Code हाल्नुहोस्।
                 </p>
               </div>
 
-              {/* Transfer / Handover Quick Selection */}
-              <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
-                <p className="text-xs font-bold text-[#0f2744] font-devanagari">
-                  सरुवा भएर आउनुभएको नयाँ प्रधानाध्यापक, फोकल पर्सन वा सहायक फोकल पर्सन हुनुहुन्छ?
+              <div>
+                <p className="text-[11px] font-bold text-slate-700 mb-1.5 font-devanagari">
+                  सरुवा / पद परिवर्तन (Quick Select)
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedRole('head_teacher');
-                      setRequestNote('I am New Head Teacher (सरुवा भई आएको नयाँ प्रधानाध्यापक)');
+                      setRequestNote('I am the New Head Teacher (नयाँ प्रधानाध्यापक - सरुवा भई आएको)');
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                       selectedRole === 'head_teacher' && requestNote.includes('New Head Teacher')
                         ? 'bg-[#0f2744] text-white border-[#0f2744]'
-                        : 'bg-white text-[#0f2744] border-sky-300 hover:bg-sky-100'
+                        : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    I&apos;m New Head Teacher (नयाँ प्र.अ.)
+                    I&apos;m New Head Teacher
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedRole('teacher');
-                      setRequestNote('I am New Focal Person (सरुवा भई आएको नयाँ फोकल पर्सन)');
+                      setRequestNote('I am the New Focal Person (नयाँ फोकल पर्सन)');
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                       selectedRole === 'teacher' && requestNote.includes('New Focal Person')
                         ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+                        : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    I&apos;m New Focal Person (नयाँ फोकल पर्सन)
+                    I&apos;m New Focal Person
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedRole('teacher');
-                      setRequestNote('I am New Vice Focal Person (नयाँ सहायक फोकल पर्सन)');
+                      setRequestNote('I am the New Vice Focal Person (नयाँ सहायक फोकल पर्सन)');
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      selectedRole === 'teacher' && requestNote.includes('New Vice Focal Person')
-                        ? 'bg-teal-700 text-white border-teal-700'
-                        : 'bg-white text-teal-800 border-teal-300 hover:bg-teal-50'
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                      selectedRole === 'teacher' && requestNote.includes('Vice Focal')
+                        ? 'bg-sky-700 text-white border-sky-700'
+                        : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    I&apos;m New Vice Focal Person (सहायक फोकल)
+                    I&apos;m New Vice Focal
                   </button>
                 </div>
               </div>
@@ -256,43 +531,39 @@ export function RoleApprovalGate() {
                       key={item.role}
                       type="button"
                       onClick={() => setSelectedRole(item.role)}
-                      className={`text-left p-3.5 rounded-xl border-2 transition-colors flex items-start gap-3 cursor-pointer ${
+                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
                         active
-                          ? 'border-[#0f2744] bg-sky-50/70'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
+                          ? 'bg-[#0f2744]/5 border-[#0f2744] ring-1 ring-[#0f2744]'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
                       }`}
                     >
                       <div
-                        className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                           active ? 'bg-[#0f2744] text-white' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
-                        <Icon className="w-4.5 h-4.5" />
+                        <Icon className="w-4 h-4" />
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-slate-900 font-devanagari leading-tight">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 font-devanagari">
                           {item.titleNp}
                         </p>
-                        <p className="text-[11px] font-medium text-slate-500">{item.titleEn}</p>
-                        <p className="text-[11px] text-slate-600 mt-1 font-devanagari">
-                          {item.desc}
-                        </p>
+                        <p className="text-[10px] font-medium text-slate-500">{item.titleEn}</p>
                       </div>
-                      {active && (
-                        <CheckCircle2 className="w-5 h-5 text-[#0f2744] shrink-0" />
-                      )}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
-                    पूरा नाम (Full Name) *
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    पूरा नाम *
                   </label>
                   <input
+                    type="text"
                     required
+                    maxLength={120}
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="तपाईंको पूरा नाम"
@@ -300,48 +571,41 @@ export function RoleApprovalGate() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
-                    मोबाइल नम्बर (Optional)
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    मोबाइल नम्बर (ऐच्छिक)
                   </label>
                   <input
+                    type="tel"
+                    maxLength={40}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="98XXXXXXXX"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1 font-devanagari">
-                    थप परिचय (जस्तै: कक्षा / विद्यार्थीको नाम / वडा नं.)
-                  </label>
-                  <input
-                    value={requestNote}
-                    onChange={(e) => setRequestNote(e.target.value)}
-                    placeholder="विद्यालयले चिन्न सजिलो हुने विवरण लेख्नुहोस्..."
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-devanagari"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
-                {hasSubmitted && approvalStatus === 'pending' && (
-                  <button
-                    type="button"
-                    onClick={() => setEditing(false)}
-                    className="px-4 py-2 text-sm bg-slate-100 rounded-lg text-slate-700 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold bg-[#9f1239] hover:bg-[#881337] text-white rounded-lg cursor-pointer disabled:opacity-50 font-devanagari"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  {submitting ? 'पठाउँदै...' : 'स्वीकृतिका लागि अनुरोध पठाउनुहोस्'}
-                </button>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  परिचय / नोट (ऐच्छिक)
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={requestNote}
+                  onChange={(e) => setRequestNote(e.target.value)}
+                  placeholder="उदा: कक्षा ८ को अभिभावक / विज्ञान शिक्षक"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
               </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-2.5 rounded-xl bg-[#0f2744] hover:bg-[#16365c] text-white text-sm font-bold cursor-pointer disabled:opacity-50 font-devanagari"
+              >
+                {submitting ? 'अनुरोध पठाउँदैछ...' : 'Approval को लागि अनुरोध पठाउनुहोस्'}
+              </button>
             </form>
           )}
         </div>

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { serverTimestamp, setDoc } from 'firebase/firestore';
 import { Building2, Save, Upload } from 'lucide-react';
 import { NEPAL_PROVINCES } from '../constants/school';
 import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { usePortal } from '../context/PortalContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { handleFirestoreError, OperationType, schoolDoc } from '../lib/firebase';
 import { compressImageFile } from '../lib/utils';
 import { SchoolLevel, SchoolProfile } from '../types/portal';
 
@@ -71,7 +71,7 @@ export function SchoolProfileModule() {
         createdAt: schoolProfile.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      await setDoc(doc(db, 'schoolProfile', 'main'), payload, { merge: false });
+      await setDoc(schoolDoc('schoolProfile', 'main'), payload, { merge: false });
       notify('School profile, year settings & infrastructure saved globally.', 'success');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'schoolProfile/main');

@@ -8,20 +8,10 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { deleteDoc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { GRADE_LEVELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { limit } from '../lib/utils';
 import { AdmissionApplication, AdmissionStatus, BusRoute } from '../types/portal';
 
@@ -59,8 +49,8 @@ export function AdmissionsTransportModule() {
   useEffect(() => {
     if (!user) return;
     const appsQuery = isStaff
-      ? query(collection(db, 'admissionApplications'), where('visibility', '==', 'school'), limit(200))
-      : query(collection(db, 'admissionApplications'), where('submittedByUid', '==', user.uid), limit(50));
+      ? query(schoolCol('admissionApplications'), where('visibility', '==', 'school'), limit(200))
+      : query(schoolCol('admissionApplications'), where('submittedByUid', '==', user.uid), limit(50));
 
     const u1 = onSnapshot(
       appsQuery,
@@ -69,7 +59,7 @@ export function AdmissionsTransportModule() {
     );
 
     const u2 = onSnapshot(
-      query(collection(db, 'busRoutes'), where('visibility', '==', 'school'), limit(100)),
+      query(schoolCol('busRoutes'), where('visibility', '==', 'school'), limit(100)),
       (snap) => setRoutes(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BusRoute, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'busRoutes')
     );
@@ -86,7 +76,7 @@ export function AdmissionsTransportModule() {
     setSubmittingApp(true);
     try {
       const id = generateDocId('adm');
-      await setDoc(doc(db, 'admissionApplications', id), {
+      await setDoc(schoolDoc('admissionApplications', id), {
         studentName: studentName.trim().slice(0, 160),
         dobBs: dobBs.trim().slice(0, 40),
         gender,
@@ -120,7 +110,7 @@ export function AdmissionsTransportModule() {
 
   const updateAppStatus = async (appId: string, status: AdmissionStatus) => {
     try {
-      await updateDoc(doc(db, 'admissionApplications', appId), {
+      await updateDoc(schoolDoc('admissionApplications', appId), {
         status,
         updatedAt: serverTimestamp(),
       });
@@ -135,7 +125,7 @@ export function AdmissionsTransportModule() {
     if (!user || !rName.trim()) return;
     try {
       const id = generateDocId('bus');
-      await setDoc(doc(db, 'busRoutes', id), {
+      await setDoc(schoolDoc('busRoutes', id), {
         routeCode: rCode.trim() || `R-${routes.length + 1}`,
         routeName: rName.trim().slice(0, 160),
         vehicleNo: rVehicle.trim().slice(0, 60),
@@ -289,7 +279,7 @@ export function AdmissionsTransportModule() {
                         </>
                       )}
                       {isStaff && (
-                        <button type="button" onClick={() => void deleteDoc(doc(db, 'admissionApplications', a.id))} className="p-1.5 text-slate-400 hover:text-rose-700 rounded cursor-pointer">
+                        <button type="button" onClick={() => void deleteDoc(schoolDoc('admissionApplications', a.id))} className="p-1.5 text-slate-400 hover:text-rose-700 rounded cursor-pointer">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       )}
@@ -317,7 +307,7 @@ export function AdmissionsTransportModule() {
                     <h3 className="text-base font-bold text-[#0f2744] font-devanagari">{r.routeName}</h3>
                   </div>
                   {isStaff && (
-                    <button type="button" onClick={() => void deleteDoc(doc(db, 'busRoutes', r.id))} className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer">
+                    <button type="button" onClick={() => void deleteDoc(schoolDoc('busRoutes', r.id))} className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   )}

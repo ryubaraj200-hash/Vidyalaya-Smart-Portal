@@ -1,15 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { Edit3, Plus, Trash2, Users, X } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
 import {
@@ -19,7 +9,7 @@ import {
   TEACHER_LEVELS,
 } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
 import { StaffCategory, StaffRecord } from '../types/portal';
 
@@ -54,7 +44,7 @@ export function StaffDirectoryModule() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'staff'),
+      schoolCol('staff'),
       where('visibility', '==', 'school'),
       limit(150)
     );
@@ -134,7 +124,7 @@ export function StaffDirectoryModule() {
     if (!clean || !user) return;
     const id = generateDocId('subj');
     try {
-      await setDoc(doc(db, 'customSubjects', id), {
+      await setDoc(schoolDoc('customSubjects', id), {
         name: clean,
         createdBy: user.uid,
         visibility: 'school',
@@ -177,14 +167,14 @@ export function StaffDirectoryModule() {
     };
     try {
       if (editing) {
-        await updateDoc(doc(db, 'staff', editing.id), {
+        await updateDoc(schoolDoc('staff', editing.id), {
           ...payload,
           updatedAt: serverTimestamp(),
         });
         notify('Record updated successfully.', 'success');
       } else {
         const id = generateDocId('staff');
-        await setDoc(doc(db, 'staff', id), {
+        await setDoc(schoolDoc('staff', id), {
           ...payload,
           createdBy: user.uid,
           visibility: 'school',

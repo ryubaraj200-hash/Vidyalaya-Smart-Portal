@@ -22,7 +22,7 @@ import { ConfirmModal } from './ConfirmModal';
 const ASSIGNABLE_NON_DEV_ROLES: UserRole[] = ['head_teacher', 'teacher', 'smc', 'pta', 'parent'];
 
 export function MemberApprovalsPanel({ standalone = false }: { standalone?: boolean }) {
-  const { user, isDeveloper, isStaff, notify } = usePortal();
+  const { user, isDeveloper, isStaff, activeSchoolId, notify } = usePortal();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<SchoolInvite[]>([]);
   const [creatingInvite, setCreatingInvite] = useState(false);
@@ -32,19 +32,29 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
 
   useEffect(() => {
     if (!isStaff) return;
+    const usersQuery = isDeveloper
+      ? query(collection(db, 'users'), where('uid', '!=', ''), limit(200))
+      : query(collection(db, 'users'), where('schoolId', '==', activeSchoolId), limit(200));
     const unsubUsers = onSnapshot(
-      query(collection(db, 'users'), where('uid', '!=', ''), limit(200)),
+      usersQuery,
       (snap) => {
-        const list = snap.docs.map((d) => d.data() as UserProfile);
+        const list = snap.docs
+          .map((d) => d.data() as UserProfile)
+          .filter((u) => (u.schoolId || 'default') === activeSchoolId);
         setUsers(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'users')
     );
+    const invitesQuery = isDeveloper
+      ? query(collection(db, 'schoolInvites'), where('createdBy', '!=', ''), limit(50))
+      : query(collection(db, 'schoolInvites'), where('schoolId', '==', activeSchoolId), limit(50));
     const unsubInvites = onSnapshot(
-      query(collection(db, 'schoolInvites'), where('createdBy', '!=', ''), limit(50)),
+      invitesQuery,
       (snap) => {
         setInvites(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SchoolInvite, 'id'>) }))
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<SchoolInvite, 'id'>) }))
+            .filter((inv) => (inv.schoolId || 'default') === activeSchoolId)
         );
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'schoolInvites')
@@ -53,7 +63,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
       unsubUsers();
       unsubInvites();
     };
-  }, [isStaff]);
+  }, [isStaff, isDeveloper, activeSchoolId]);
 
   const handleCreateInvite = async (role: 'head_teacher' | 'teacher') => {
     if (!user) return;
@@ -66,6 +76,7 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
     const maxUses = 0; // 0 = Unlimited (असीमित)
     try {
       await setDoc(doc(db, 'schoolInvites', token), {
+        schoolId: activeSchoolId,
         role,
         label,
         active: true,
@@ -199,6 +210,30 @@ export function MemberApprovalsPanel({ standalone = false }: { standalone?: bool
           </p>
         </div>
       )}
+
+      {/* Shareable School Code for teachers/parents/SMC/PTA to join this specific school */}
+      <section className="bg-sky-50 border border-sky-200 rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-sky-950 font-devanagari">
+            यो विद्यालयको School Code (शिक्षक, अभिभावक, SMC/PTA लाई जोडिन दिनुहोस्)
+          </p>
+          <p className="text-sm font-mono font-bold text-[#0f2744] mt-0.5 break-all">
+            {activeSchoolId}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(activeSchoolId)
+              .then(() => notify('School Code कपी भयो!', 'success'))
+              .catch(() => notify(activeSchoolId, 'info'));
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f2744] hover:bg-[#16365c] text-white text-xs font-semibold cursor-pointer shrink-0"
+        >
+          <Copy className="w-3.5 h-3.5" /> Copy Code
+        </button>
+      </section>
 
       {/* Direct No-Approval Invite Links for Head Teacher & Focal Person */}
       <section className="bg-white border border-emerald-300 rounded-xl overflow-hidden">

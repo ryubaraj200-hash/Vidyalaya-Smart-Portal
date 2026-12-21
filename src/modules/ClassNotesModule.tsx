@@ -1,16 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { deleteDoc, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   BookMarked,
   Download,
@@ -30,7 +19,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { compressImageFile, readSmallFileAsDataUrl } from '../lib/utils';
 import { ClassNote, ClassNoteType } from '../types/portal';
 
@@ -88,7 +77,7 @@ export function ClassNotesModule() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'classNotes'),
+      schoolCol('classNotes'),
       where('visibility', '==', 'school'),
       limit(250)
     );
@@ -247,14 +236,14 @@ export function ClassNotesModule() {
       };
 
       if (editing) {
-        await updateDoc(doc(db, 'classNotes', editing.id), {
+        await updateDoc(schoolDoc('classNotes', editing.id), {
           ...baseData,
           updatedAt: serverTimestamp(),
         });
         notify('नोट सफलतापूर्वक अपडेट भयो।', 'success');
       } else {
         const id = generateDocId('note');
-        await setDoc(doc(db, 'classNotes', id), {
+        await setDoc(schoolDoc('classNotes', id), {
           ...baseData,
           createdBy: user.uid,
           visibility: 'school',
@@ -276,7 +265,7 @@ export function ClassNotesModule() {
   const handleDelete = async () => {
     if (!deleteTarget || !isStaff) return;
     try {
-      await deleteDoc(doc(db, 'classNotes', deleteTarget.id));
+      await deleteDoc(schoolDoc('classNotes', deleteTarget.id));
       notify('नोट हटाइयो।', 'success');
       if (previewNote?.id === deleteTarget.id) setPreviewNote(null);
     } catch (err) {

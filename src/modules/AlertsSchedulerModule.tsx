@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BellRing, Copy, MessageCircle, Search, Send, Users, X } from 'lucide-react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { onSnapshot, query, where } from 'firebase/firestore';
 import { BS_MONTHS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { handleFirestoreError, OperationType, schoolCol } from '../lib/firebase';
 import { limit } from '../lib/utils';
 import {
   BarshikotsavDay,
@@ -38,7 +38,7 @@ export function AlertsSchedulerModule() {
 
   useEffect(() => {
     const qEvents = query(
-      collection(db, 'calendarEvents'),
+      schoolCol('calendarEvents'),
       where('visibility', '==', 'school'),
       limit(300)
     );
@@ -56,7 +56,7 @@ export function AlertsSchedulerModule() {
     );
 
     const qMonths = query(
-      collection(db, 'calendarMonths'),
+      schoolCol('calendarMonths'),
       where('visibility', '==', 'school'),
       limit(60)
     );
@@ -76,7 +76,7 @@ export function AlertsSchedulerModule() {
     );
 
     const qBar = query(
-      collection(db, 'barshikotsavDays'),
+      schoolCol('barshikotsavDays'),
       where('visibility', '==', 'school'),
       limit(50)
     );
@@ -93,7 +93,7 @@ export function AlertsSchedulerModule() {
     );
 
     const qStaff = query(
-      collection(db, 'staff'),
+      schoolCol('staff'),
       where('visibility', '==', 'school'),
       limit(200)
     );
@@ -108,7 +108,7 @@ export function AlertsSchedulerModule() {
     );
 
     const qStudents = query(
-      collection(db, 'students'),
+      schoolCol('students'),
       where('visibility', '==', 'school'),
       limit(300)
     );

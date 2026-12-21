@@ -1,16 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarCheck, Edit3, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
-import {
-  collection,
-  doc,
-  getDocs,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   CALENDAR_ILLUSTRATIONS,
   HumanActionIllustration,
@@ -18,7 +8,7 @@ import {
 } from '../components/CalendarIllustrations';
 import { BS_MONTHS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { compressImageFile, limit, softDeleteToTrash } from '../lib/utils';
 import { SchoolActivity } from '../types/portal';
 
@@ -59,7 +49,7 @@ export function ActivitiesModule() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'activities'),
+      schoolCol('activities'),
       where('visibility', '==', 'school'),
       limit(200)
     );
@@ -140,7 +130,7 @@ export function ActivitiesModule() {
   ) => {
     if (!user) return;
     const qCal = query(
-      collection(db, 'calendarEvents'),
+      schoolCol('calendarEvents'),
       where('visibility', '==', 'school'),
       where('sourceActivityId', '==', actId),
       limit(5)
@@ -161,13 +151,13 @@ export function ActivitiesModule() {
       visibility: 'school' as const,
     };
     if (!snap.empty) {
-      await updateDoc(doc(db, 'calendarEvents', snap.docs[0].id), {
+      await updateDoc(schoolDoc('calendarEvents', snap.docs[0].id), {
         ...calPayload,
         updatedAt: serverTimestamp(),
       });
     } else {
       const calId = generateDocId('calev');
-      await setDoc(doc(db, 'calendarEvents', calId), {
+      await setDoc(schoolDoc('calendarEvents', calId), {
         ...calPayload,
         createdBy: user.uid,
         createdAt: serverTimestamp(),
@@ -204,12 +194,12 @@ export function ActivitiesModule() {
       };
 
       if (editingId) {
-        await updateDoc(doc(db, 'activities', editingId), {
+        await updateDoc(schoolDoc('activities', editingId), {
           ...payload,
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(doc(db, 'activities', actId), {
+        await setDoc(schoolDoc('activities', actId), {
           ...payload,
           createdBy: user.uid,
           createdAt: serverTimestamp(),

@@ -12,17 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
+import { onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import {
   CALENDAR_ILLUSTRATIONS,
   HumanActionIllustration,
@@ -30,7 +20,7 @@ import {
 } from '../components/CalendarIllustrations';
 import { BS_MONTHS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { compressImageFile, limit, softDeleteToTrash } from '../lib/utils';
 import {
   BarshikotsavDay,
@@ -213,7 +203,7 @@ export function AcademicCalendarModule() {
 
   useEffect(() => {
     const qMonths = query(
-      collection(db, 'calendarMonths'),
+      schoolCol('calendarMonths'),
       where('visibility', '==', 'school'),
       limit(60)
     );
@@ -230,7 +220,7 @@ export function AcademicCalendarModule() {
     );
 
     const qEvents = query(
-      collection(db, 'calendarEvents'),
+      schoolCol('calendarEvents'),
       where('visibility', '==', 'school'),
       limit(500)
     );
@@ -247,7 +237,7 @@ export function AcademicCalendarModule() {
     );
 
     const qBar = query(
-      collection(db, 'barshikotsavDays'),
+      schoolCol('barshikotsavDays'),
       where('visibility', '==', 'school'),
       limit(50)
     );
@@ -344,7 +334,7 @@ export function AcademicCalendarModule() {
     const mIdx = editingMonthCfgIdx;
     const { docId, cfg } = getMonthMeta(mIdx);
     try {
-      const ref = doc(db, 'calendarMonths', docId);
+      const ref = schoolDoc('calendarMonths', docId);
       const totalDaysInt = Math.min(32, Math.max(29, Math.round(cfgTotalDays)));
       const startWdInt = Math.min(6, Math.max(0, Math.round(cfgStartWeekday)));
       if (cfg) {
@@ -389,7 +379,7 @@ export function AcademicCalendarModule() {
         const docId = `${safeYearKey}_${mIdx}`;
         const existing = monthConfigs[docId];
         const totalDaysInt = Math.min(32, Math.max(29, Math.round(draftMonthLengths[mIdx] || 30)));
-        const ref = doc(db, 'calendarMonths', docId);
+        const ref = schoolDoc('calendarMonths', docId);
         if (existing) {
           batch.update(ref, {
             monthName: BS_MONTHS[mIdx],
@@ -464,7 +454,7 @@ export function AcademicCalendarModule() {
       const batch = writeBatch(db);
       for (const p of slice) {
         const id = generateDocId('calev');
-        batch.set(doc(db, 'calendarEvents', id), {
+        batch.set(schoolDoc('calendarEvents', id), {
           monthIndex: p.monthIndex,
           day: p.day,
           yearBs: activeYearBs,
@@ -707,14 +697,14 @@ export function AcademicCalendarModule() {
         visibility: 'school' as const,
       };
       if (editingEventId) {
-        await updateDoc(doc(db, 'calendarEvents', editingEventId), {
+        await updateDoc(schoolDoc('calendarEvents', editingEventId), {
           ...payload,
           updatedAt: serverTimestamp(),
         });
         notify('Calendar event updated.');
       } else {
         const id = generateDocId('calev');
-        await setDoc(doc(db, 'calendarEvents', id), {
+        await setDoc(schoolDoc('calendarEvents', id), {
           ...payload,
           createdBy: user.uid,
           createdAt: serverTimestamp(),
@@ -786,14 +776,14 @@ export function AcademicCalendarModule() {
         visibility: 'school' as const,
       };
       if (editingBId) {
-        await updateDoc(doc(db, 'barshikotsavDays', editingBId), {
+        await updateDoc(schoolDoc('barshikotsavDays', editingBId), {
           ...payload,
           updatedAt: serverTimestamp(),
         });
         notify('Barshikotsav schedule day updated.');
       } else {
         const id = generateDocId('bday');
-        await setDoc(doc(db, 'barshikotsavDays', id), {
+        await setDoc(schoolDoc('barshikotsavDays', id), {
           ...payload,
           createdBy: user.uid,
           createdAt: serverTimestamp(),

@@ -1,6 +1,13 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  collection,
+  CollectionReference,
+  doc,
+  DocumentReference,
+  getDocFromServer,
+  getFirestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -9,6 +16,42 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const DEFAULT_SCHOOL_ID = 'default';
+
+let currentSchoolId = DEFAULT_SCHOOL_ID;
+
+export function setActiveSchoolId(schoolId?: string | null): void {
+  const cleaned = (schoolId || '').trim();
+  currentSchoolId = cleaned && /^[a-zA-Z0-9_-]{1,120}$/.test(cleaned) ? cleaned : DEFAULT_SCHOOL_ID;
+}
+
+export function getActiveSchoolId(): string {
+  return currentSchoolId;
+}
+
+export function schoolCol(name: string): CollectionReference {
+  return currentSchoolId === DEFAULT_SCHOOL_ID
+    ? collection(db, name)
+    : collection(db, 'schools', currentSchoolId, name);
+}
+
+export function schoolDoc(name: string, id: string): DocumentReference {
+  return currentSchoolId === DEFAULT_SCHOOL_ID
+    ? doc(db, name, id)
+    : doc(db, 'schools', currentSchoolId, name, id);
+}
+
+export function generateSchoolId(nameHint: string): string {
+  const slug = nameHint
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 20);
+  const rand = Math.random().toString(36).slice(2, 7);
+  const ts = Date.now().toString(36).slice(-4);
+  return `sch_${slug || 'vidyalaya'}_${ts}${rand}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
 
 export enum OperationType {
   CREATE = 'create',

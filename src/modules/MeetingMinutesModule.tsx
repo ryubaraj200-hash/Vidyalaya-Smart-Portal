@@ -17,19 +17,10 @@ import {
   Video,
   VideoOff,
 } from 'lucide-react';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { SignatureModal } from '../components/SignaturePad';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { formatTimestamp, limit, softDeleteToTrash } from '../lib/utils';
 import {
   MeetingMinuteRecord,
@@ -80,7 +71,7 @@ export function MeetingMinutesModule() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'meetingMinutes'),
+      schoolCol('meetingMinutes'),
       where('visibility', '==', 'school'),
       limit(150)
     );
@@ -128,7 +119,7 @@ export function MeetingMinutesModule() {
       return;
     }
     const q = query(
-      collection(db, 'minuteComments'),
+      schoolCol('minuteComments'),
       where('visibility', '==', 'school'),
       where('minuteId', '==', activeMinute.id),
       limit(150)
@@ -174,7 +165,7 @@ export function MeetingMinutesModule() {
           role: effectiveRole.toUpperCase(),
         },
       ];
-      await setDoc(doc(db, 'meetingMinutes', id), {
+      await setDoc(schoolDoc('meetingMinutes', id), {
         bookType,
         meetingNo: nextNo,
         dateBs: `${activeYearBs}-01-15`,
@@ -208,7 +199,7 @@ export function MeetingMinutesModule() {
     try {
       const nextFinal = overrideFinalized ?? activeMinute.isFinalized;
       const nextParts = overrideParticipants ?? participants;
-      await updateDoc(doc(db, 'meetingMinutes', activeMinute.id), {
+      await updateDoc(schoolDoc('meetingMinutes', activeMinute.id), {
         meetingNo: meetingNo.trim().slice(0, 40) || '01',
         dateBs: dateBs.trim().slice(0, 40) || activeYearBs,
         timeStr: timeStr.trim().slice(0, 40),
@@ -276,7 +267,7 @@ export function MeetingMinutesModule() {
     if (!commentText.trim() || !activeMinute || !user) return;
     try {
       const id = generateDocId('mc');
-      await setDoc(doc(db, 'minuteComments', id), {
+      await setDoc(schoolDoc('minuteComments', id), {
         minuteId: activeMinute.id,
         bookType: activeMinute.bookType,
         senderUid: user.uid,

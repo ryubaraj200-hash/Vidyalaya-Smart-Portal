@@ -1,16 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+import { getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Edit3,
   Plus,
@@ -21,7 +10,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { usePortal } from '../context/PortalContext';
-import { db, generateDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
 import { SipAction, SipActionStatus, SipSection, StudentDemographic } from '../types/portal';
 
@@ -49,8 +38,8 @@ export function SipModule() {
 
   useEffect(() => {
     if (!canViewSip) return;
-    const qSec = query(collection(db, 'sipPlans'), where('visibility', '==', 'school'), limit(30));
-    const qAct = query(collection(db, 'sipActions'), where('visibility', '==', 'school'), limit(100));
+    const qSec = query(schoolCol('sipPlans'), where('visibility', '==', 'school'), limit(30));
+    const qAct = query(schoolCol('sipActions'), where('visibility', '==', 'school'), limit(100));
 
     const u1 = onSnapshot(
       qSec,
@@ -83,8 +72,8 @@ export function SipModule() {
     setGenerating(true);
     try {
       const [demoSnap, staffSnap] = await Promise.all([
-        getDocs(query(collection(db, 'studentDemographics'), where('visibility', '==', 'school'), limit(20))),
-        getDocs(query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100))),
+        getDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20))),
+        getDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
       ]);
       const demos = demoSnap.docs.map((d) => d.data() as StudentDemographic);
       const totalGirls = demos.reduce((a, r) => a + (r.girls || 0), 0);
@@ -129,7 +118,7 @@ export function SipModule() {
       ];
 
       for (const sec of generated) {
-        await setDoc(doc(db, 'sipPlans', sec.id), {
+        await setDoc(schoolDoc('sipPlans', sec.id), {
           ...sec,
           isFinalized: false,
           academicYearBs: schoolProfile.academicYearBs,
@@ -151,7 +140,7 @@ export function SipModule() {
     e.preventDefault();
     if (!editingSec) return;
     try {
-      await updateDoc(doc(db, 'sipPlans', editingSec.id), {
+      await updateDoc(schoolDoc('sipPlans', editingSec.id), {
         titleNp: secForm.titleNp.trim(),
         titleEn: secForm.titleEn.trim(),
         content: secForm.content,
@@ -170,7 +159,7 @@ export function SipModule() {
     if (!user) return;
     try {
       if (editingAction) {
-        await updateDoc(doc(db, 'sipActions', editingAction.id), {
+        await updateDoc(schoolDoc('sipActions', editingAction.id), {
           pillar: actForm.pillar.trim(),
           activity: actForm.activity.trim(),
           indicator: actForm.indicator.trim(),
@@ -184,7 +173,7 @@ export function SipModule() {
         notify('Action plan row updated.', 'success');
       } else {
         const id = generateDocId('sipact');
-        await setDoc(doc(db, 'sipActions', id), {
+        await setDoc(schoolDoc('sipActions', id), {
           pillar: actForm.pillar.trim(),
           activity: actForm.activity.trim(),
           indicator: actForm.indicator.trim(),

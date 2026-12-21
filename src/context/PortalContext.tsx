@@ -7,17 +7,7 @@ import {
   signOut,
   User,
 } from 'firebase/auth';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  runTransaction,
-  serverTimestamp,
-  setDoc,
-  where,
-} from 'firebase/firestore';
+import { doc, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import {
   DEFAULT_SCHOOL_PROFILE,
   DEFAULT_SUBJECTS,
@@ -26,9 +16,13 @@ import {
 import {
   auth,
   db,
+  DEFAULT_SCHOOL_ID,
   googleProvider,
   handleFirestoreError,
   OperationType,
+  schoolCol,
+  schoolDoc,
+  setActiveSchoolId,
 } from '../lib/firebase';
 import {
   captureInviteTokenFromUrl,
@@ -57,6 +51,8 @@ interface PortalContextValue {
   canViewLetterhead: boolean;
   canViewSip: boolean;
   pendingInviteToken: string | null;
+  activeSchoolId: string;
+  switchDeveloperSchool: (schoolId: string) => void;
   viewAsRole: UserRole | null;
   setViewAsRole: (role: UserRole | null) => void;
   schoolProfile: SchoolProfile;
@@ -77,6 +73,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [viewAsRole, setViewAsRole] = useState<UserRole | null>(null);
+  const [activeSchoolId, setActiveSchoolIdState] = useState<string>(DEFAULT_SCHOOL_ID);
   const [schoolProfile, setSchoolProfile] = useState<SchoolProfile>(DEFAULT_SCHOOL_PROFILE);
   const [customSubjects, setCustomSubjects] = useState<string[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -107,8 +104,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       }
       setUser(firebaseUser);
       if (!firebaseUser) {
+        setActiveSchoolId(DEFAULT_SCHOOL_ID);
+        setActiveSchoolIdState(DEFAULT_SCHOOL_ID);
         setUserProfile(null);
         setViewAsRole(null);
+        setSchoolProfile(DEFAULT_SCHOOL_PROFILE);
+        setCustomSubjects([]);
         setAuthReady(true);
         return;
       }
@@ -123,18 +124,22 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           if (snap.exists()) {
             const data = snap.data() as UserProfile;
             if (dev && (data.role !== 'developer' || data.approvalStatus === 'pending' || data.approvalStatus === 'rejected')) {
+              const devSchool = data.schoolId || DEFAULT_SCHOOL_ID;
+              setActiveSchoolId(devSchool);
+              setActiveSchoolIdState(devSchool);
               void setDoc(
                 userRef,
                 {
-                  displayName: firebaseUser.displayName || data.displayName || 'Raj Rai',
+                  displayName: firebaseUser.displayName || data.displayName || 'Developer',
                   role: 'developer',
+                  schoolId: devSchool,
                   approvalStatus: 'approved',
                   isVerified: true,
                   updatedAt: serverTimestamp(),
                 },
                 { merge: true }
               );
-              setUserProfile({ ...data, role: 'developer', approvalStatus: 'approved', isVerified: true });
+              setUserProfile({ ...data, role: 'developer', schoolId: devSchool, approvalStatus: 'approved', isVerified: true });
               setAuthReady(true);
               return;
             }
@@ -155,6 +160,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 if (inv.role !== 'head_teacher' && inv.role !== 'teacher') {
                   throw new Error('INVITE_INVALID_ROLE');
                 }
+                const targetSchoolId = inv.schoolId || DEFAULT_SCHOOL_ID;
                 tx.update(inviteRef, {
                   usedCount: inv.usedCount + 1,
                   updatedAt: serverTimestamp(),
@@ -162,19 +168,23 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 tx.update(userRef, {
                   displayName: firebaseUser.displayName || data.displayName || 'School Member',
                   role: inv.role,
+                  schoolId: targetSchoolId,
                   approvalStatus: 'approved',
                   inviteToken: activeInvite,
                   isVerified: firebaseUser.emailVerified,
                   updatedAt: serverTimestamp(),
                 });
-                return inv.role;
+                return { role: inv.role, schoolId: targetSchoolId };
               })
-                .then((grantedRole) => {
+                .then(({ role: grantedRole, schoolId: grantedSchoolId }) => {
                   clearPendingInviteToken();
                   setPendingInviteToken(null);
+                  setActiveSchoolId(grantedSchoolId);
+                  setActiveSchoolIdState(grantedSchoolId);
                   setUserProfile({
                     ...data,
                     role: grantedRole,
+                    schoolId: grantedSchoolId,
                     approvalStatus: 'approved',
                     inviteToken: activeInvite,
                     isVerified: firebaseUser.emailVerified,
@@ -189,8 +199,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 .catch(() => {
                   clearPendingInviteToken();
                   setPendingInviteToken(null);
+                  const fallbackSid = data.schoolId || DEFAULT_SCHOOL_ID;
+                  setActiveSchoolId(fallbackSid);
+                  setActiveSchoolIdState(fallbackSid);
                   setUserProfile(data);
-                  notify('Invite लिंक म्याद सकिएको वा बन्द गरिएको छ। कृपया सामान्य Approval अनुरोध पठाउनुहोस्।', 'error');
+                  notify('Invite लिंक म्याद सकिएको वा बन्द गरिएको छ। कृपया नयाँ विद्यालय दर्ता गर्नुहोस् वा Approval अनुरोध पठाउनुहोस्।', 'error');
                 })
                 .finally(() => {
                   claimingInviteRef.current = false;
@@ -202,6 +215,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             if (activeInvite && data.approvalStatus === 'approved') {
               clearPendingInviteToken();
               setPendingInviteToken(null);
+            }
+            if (!dev) {
+              const resolvedSchoolId = data.schoolId || DEFAULT_SCHOOL_ID;
+              setActiveSchoolId(resolvedSchoolId);
+              setActiveSchoolIdState(resolvedSchoolId);
             }
             setUserProfile(data);
             setAuthReady(true);
@@ -218,6 +236,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 if (inv.role !== 'head_teacher' && inv.role !== 'teacher') {
                   throw new Error('INVITE_INVALID_ROLE');
                 }
+                const targetSchoolId = inv.schoolId || DEFAULT_SCHOOL_ID;
                 const profilePayload: UserProfile = {
                   uid: firebaseUser.uid,
                   email: firebaseUser.email || '',
@@ -225,6 +244,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                     firebaseUser.displayName ||
                     (inv.role === 'head_teacher' ? 'Head Teacher' : 'Focal Person'),
                   role: inv.role,
+                  schoolId: targetSchoolId,
                   requestedRole: '',
                   approvalStatus: 'approved',
                   assignedClass: '',
@@ -247,6 +267,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 .then((grantedProfile) => {
                   clearPendingInviteToken();
                   setPendingInviteToken(null);
+                  const sid = grantedProfile.schoolId || DEFAULT_SCHOOL_ID;
+                  setActiveSchoolId(sid);
+                  setActiveSchoolIdState(sid);
                   setUserProfile(grantedProfile);
                   notify(
                     grantedProfile.role === 'head_teacher'
@@ -263,6 +286,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                     email: firebaseUser.email || '',
                     displayName: firebaseUser.displayName || 'School Member',
                     role: 'parent',
+                    schoolId: DEFAULT_SCHOOL_ID,
                     requestedRole: '',
                     approvalStatus: 'pending',
                     assignedClass: '',
@@ -275,8 +299,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                     createdAt: serverTimestamp(),
                     updatedAt: serverTimestamp(),
                   }).catch(() => {});
+                  setActiveSchoolId(DEFAULT_SCHOOL_ID);
+                  setActiveSchoolIdState(DEFAULT_SCHOOL_ID);
                   setUserProfile(fallbackProfile);
-                  notify('Invite लिंक म्याद सकिएको वा बन्द गरिएको छ। कृपया सामान्य Approval अनुरोध पठाउनुहोस्।', 'error');
+                  notify('Invite लिंक म्याद सकिएको वा बन्द गरिएको छ। कृपया नयाँ विद्यालय दर्ता गर्नुहोस् वा Approval अनुरोध पठाउनुहोस्।', 'error');
                 })
                 .finally(() => {
                   claimingInviteRef.current = false;
@@ -290,8 +316,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             const newProfile: UserProfile = {
               uid: firebaseUser.uid,
               email: firebaseUser.email || '',
-              displayName: firebaseUser.displayName || (dev ? 'Raj Rai' : 'School Member'),
+              displayName: firebaseUser.displayName || (dev ? 'Developer' : 'School Member'),
               role: initialRole,
+              schoolId: dev ? DEFAULT_SCHOOL_ID : '',
               requestedRole: '',
               approvalStatus: initialStatus,
               assignedClass: '',
@@ -307,6 +334,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
               console.error('Error creating user profile:', err);
               setAuthReady(true);
             });
+            setActiveSchoolId(DEFAULT_SCHOOL_ID);
+            setActiveSchoolIdState(DEFAULT_SCHOOL_ID);
             setUserProfile(newProfile);
             setAuthReady(true);
           }
@@ -342,14 +371,28 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     : userProfile?.approvalStatus ?? 'approved';
   const isApproved = isDeveloper || approvalStatus === 'approved';
 
+  const switchDeveloperSchool = useCallback(
+    (schoolId: string) => {
+      if (!isDeveloper) return;
+      const next = schoolId.trim() || DEFAULT_SCHOOL_ID;
+      setActiveSchoolId(next);
+      setActiveSchoolIdState(next);
+      setSchoolProfile(DEFAULT_SCHOOL_PROFILE);
+      setCustomSubjects([]);
+      notify(next === DEFAULT_SCHOOL_ID ? 'मुख्य विद्यालय (Default School) खोलियो।' : `विद्यालय (${next}) खोलियो।`, 'info');
+    },
+    [isDeveloper, notify]
+  );
+
   // Subscribe to schoolProfile/main and customSubjects only once user is approved
   const uid = user?.uid;
   const profileReady = Boolean(userProfile) && isApproved;
   useEffect(() => {
     if (!authReady || !uid || !profileReady) return;
+    setActiveSchoolId(activeSchoolId);
 
     const unsubProfile = onSnapshot(
-      doc(db, 'schoolProfile', 'main'),
+      schoolDoc('schoolProfile', 'main'),
       (snap) => {
         if (snap.exists()) {
           setSchoolProfile({
@@ -357,6 +400,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             ...(snap.data() as Partial<SchoolProfile>),
             id: snap.id,
           });
+        } else {
+          setSchoolProfile(DEFAULT_SCHOOL_PROFILE);
         }
       },
       (err) => {
@@ -365,7 +410,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     );
 
     const subjQuery = query(
-      collection(db, 'customSubjects'),
+      schoolCol('customSubjects'),
       where('visibility', '==', 'school'),
       limit(50)
     );
@@ -386,7 +431,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       unsubProfile();
       unsubSubjects();
     };
-  }, [authReady, uid, profileReady]);
+  }, [authReady, uid, profileReady, activeSchoolId]);
 
   const signInGoogle = useCallback(async () => {
     try {
@@ -475,6 +520,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await signOut(auth);
+    setActiveSchoolId(DEFAULT_SCHOOL_ID);
+    setActiveSchoolIdState(DEFAULT_SCHOOL_ID);
     setViewAsRole(null);
     notify('Signed out safely.', 'info');
   }, [notify]);
@@ -511,6 +558,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         canViewLetterhead,
         canViewSip,
         pendingInviteToken,
+        activeSchoolId,
+        switchDeveloperSchool,
         viewAsRole,
         setViewAsRole,
         schoolProfile,
