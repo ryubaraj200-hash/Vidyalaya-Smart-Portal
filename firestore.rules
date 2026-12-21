@@ -633,8 +633,8 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
     match /leaveRequests/{leaveId} {
-      allow get: if isValidId(leaveId) && isSchoolMember();
-      allow list: if isSchoolMember() && existing().visibility == 'school';
+      allow get: if isValidId(leaveId) && (isStaff() || (isSchoolMember() && existing().requestedByUid == request.auth.uid));
+      allow list: if isStaff() || (isSchoolMember() && existing().requestedByUid == request.auth.uid);
       allow create: if isValidId(leaveId) && isSchoolMember()
         && isValidLeaveRequest(incoming())
         && incoming().requestedByUid == request.auth.uid

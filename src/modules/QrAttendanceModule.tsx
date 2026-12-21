@@ -100,16 +100,6 @@ export function QrAttendanceModule() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'attendance')
     );
 
-    const u3 = onSnapshot(
-      query(collection(db, 'leaveRequests'), where('visibility', '==', 'school'), limit(100)),
-      (snap) => {
-        setLeaves(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LeaveRequest, 'id'>) }))
-        );
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'leaveRequests')
-    );
-
     const u4 = onSnapshot(
       query(collection(db, 'staff'), where('visibility', '==', 'school'), limit(100)),
       (snap) => {
@@ -121,10 +111,28 @@ export function QrAttendanceModule() {
     return () => {
       u1();
       u2();
-      u3();
       u4();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const qLeaves = isStaff
+      ? query(collection(db, 'leaveRequests'), where('visibility', '==', 'school'), limit(100))
+      : query(collection(db, 'leaveRequests'), where('requestedByUid', '==', user.uid), limit(50));
+    const u3 = onSnapshot(
+      qLeaves,
+      (snap) => {
+        setLeaves(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LeaveRequest, 'id'>) }))
+        );
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'leaveRequests')
+    );
+    return () => {
+      u3();
+    };
+  }, [user, isStaff]);
 
   // Generate real scannable QR data URLs for displayed students
   const classStudents = students.filter((s) => s.grade === selectedGrade);
@@ -788,11 +796,15 @@ export function QrAttendanceModule() {
           </form>
 
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-bold text-slate-900">
-              Routed Leave Queue
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-slate-900">
+                {isStaff ? 'Routed Leave Queue (Staff / Class Teacher / Head Teacher)' : 'My Submitted Leave Requests (निजी)'}
+              </span>
             </div>
             {leaves.length === 0 ? (
-              <p className="p-10 text-center text-xs text-slate-500">No leave requests submitted yet.</p>
+              <p className="p-10 text-center text-xs text-slate-500">
+                {isStaff ? 'No leave requests submitted yet.' : 'तपाईंले पठाएको बिदा निवेदन यहाँ मात्र देखिन्छ (अरू अभिभावक र SMC/PTA ले देख्दैनन्)।'}
+              </p>
             ) : (
               <ul className="divide-y divide-slate-100">
                 {leaves.map((req) => (
