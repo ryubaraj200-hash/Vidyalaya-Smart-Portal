@@ -18,6 +18,7 @@ import {
   GraduationCap,
   HeartHandshake,
   Image as ImageIcon,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -30,6 +31,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AccountCredentialsModal } from './components/AccountCredentialsModal';
 import { CopyrightFooter } from './components/CopyrightFooter';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
@@ -129,6 +131,7 @@ function PortalShell() {
 
   const [activeMod, setActiveMod] = useState<ModuleId>('dashboard');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [credOpen, setCredOpen] = useState(false);
 
   if (!authReady) {
     return (
@@ -301,13 +304,29 @@ function PortalShell() {
             {ROLE_LABELS[effectiveRole].en}
           </p>
         </div>
-        <button
-          onClick={() => void logout()}
-          className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0 cursor-pointer"
-          title="Sign Out"
-        >
-          <LogOut className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setCredOpen(true);
+              setDrawerOpen(false);
+            }}
+            className="p-2 rounded-lg text-amber-300 hover:text-amber-200 hover:bg-white/10 shrink-0 cursor-pointer"
+            title="ID & Password सेट गर्नुहोस्"
+            aria-label="ID & Password"
+          >
+            <KeyRound className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0 cursor-pointer"
+            title="Sign Out"
+            aria-label="Sign Out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <CopyrightFooter
@@ -368,6 +387,15 @@ function PortalShell() {
                 Viewing: {ROLE_LABELS[viewAsRole].en} · Reset
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setCredOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#0f2744] bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap cursor-pointer"
+              title="Set or update login password"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>ID &amp; Password</span>
+            </button>
             <span className="hidden sm:inline text-xs text-slate-600 whitespace-nowrap">
               {ROLE_LABELS[effectiveRole].en}
             </span>
@@ -382,6 +410,8 @@ function PortalShell() {
           />
         </main>
       </div>
+
+      <AccountCredentialsModal open={credOpen} onClose={() => setCredOpen(false)} />
 
       {/* Toast Notifications */}
       <div className="fixed bottom-5 right-5 z-50 space-y-2 no-print max-w-sm w-full pointer-events-none">

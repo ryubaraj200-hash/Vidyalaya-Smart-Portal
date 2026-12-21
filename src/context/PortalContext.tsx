@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   User,
@@ -60,6 +62,8 @@ interface PortalContextValue {
   schoolProfile: SchoolProfile;
   allSubjects: string[];
   signInGoogle: () => Promise<void>;
+  signInEmailPassword: (email: string, password: string) => Promise<boolean>;
+  sendPasswordReset: (email: string) => Promise<boolean>;
   logout: () => Promise<void>;
   toasts: ToastMessage[];
   notify: (text: string, tone?: 'success' | 'error' | 'info') => void;
@@ -394,6 +398,81 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [notify]);
 
+  const signInEmailPassword = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      try {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+        notify('सफलतापूर्वक लगइन भयो!', 'success');
+        return true;
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/operation-not-allowed') {
+          notify(
+            'Firebase Console मा Email/Password Sign-in method पहिले Enable गर्नुहोस्।',
+            'error'
+          );
+        } else if (
+          code === 'auth/invalid-credential' ||
+          code === 'auth/wrong-password' ||
+          code === 'auth/user-not-found'
+        ) {
+          notify(
+            'इमेल (ID) वा पासवर्ड मिलेन। पहिलोपटक हो भने Google बाट लगइन गरी पासवर्ड बनाउनुहोस्।',
+            'error'
+          );
+        } else if (code === 'auth/too-many-requests') {
+          notify('धेरै पटक गलत प्रयास भयो। एकछिन पछि पुनः प्रयास गर्नुहोस्।', 'error');
+        } else if (code === 'auth/invalid-email') {
+          notify('सही इमेल ठेगाना (Login ID) लेख्नुहोस्।', 'error');
+        } else {
+          notify(err instanceof Error ? err.message : 'लगइन असफल भयो।', 'error');
+        }
+        return false;
+      }
+    },
+    [notify]
+  );
+
+  const sendPasswordReset = useCallback(
+    async (email: string): Promise<boolean> => {
+      const cleaned = email.trim();
+      if (!cleaned) {
+        notify('कृपया पहिले माथि आफ्नो Login ID (Email) लेख्नुहोस्।', 'error');
+        return false;
+      }
+      try {
+        await sendPasswordResetEmail(auth, cleaned);
+        notify(
+          'पासवर्ड रिसेट लिङ्क तपाईंको इमेलमा पठाइएको छ। कृपया Inbox र Spam फोल्डर जाँच्नुहोस्।',
+          'success'
+        );
+        return true;
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/invalid-email') {
+          notify('सही इमेल ठेगाना (Login ID) लेख्नुहोस्।', 'error');
+        } else if (code === 'auth/operation-not-allowed') {
+          notify(
+            'Firebase Console मा Email/Password Sign-in method पहिले Enable गर्नुहोस्।',
+            'error'
+          );
+        } else if (code === 'auth/too-many-requests') {
+          notify('धेरै पटक प्रयास भयो। एकछिन पछि पुनः प्रयास गर्नुहोस्।', 'error');
+        } else if (code === 'auth/user-not-found') {
+          notify(
+            'यदि यो इमेलमा पासवर्ड सेट गरिएको छ भने, रिसेट लिङ्क इमेलमा पठाइएको छ। Inbox र Spam जाँच्नुहोस्।',
+            'info'
+          );
+          return true;
+        } else {
+          notify(err instanceof Error ? err.message : 'रिसेट लिङ्क पठाउन सकिएन।', 'error');
+        }
+        return false;
+      }
+    },
+    [notify]
+  );
+
   const logout = useCallback(async () => {
     await signOut(auth);
     setViewAsRole(null);
@@ -437,6 +516,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         schoolProfile,
         allSubjects,
         signInGoogle,
+        signInEmailPassword,
+        sendPasswordReset,
         logout,
         toasts,
         notify,
