@@ -217,15 +217,16 @@ export function MarksEntryModule() {
     if (kind === 'marks') {
       const headers =
         mode === 'cas'
-          ? ['IEMIS', 'Class', 'Subject', 'Term', 'Roll', 'Student Code', 'Student Name', 'CAS Score', 'CAS Level', 'Grade', 'GPA']
-          : ['IEMIS', 'Class', 'Subject', 'Term', 'Roll', 'Student Code', 'Student Name', 'Theory(50)', 'Practical(50)', 'Total(100)', 'Grade', 'GPA'];
+          ? ['School IEMIS', 'Class', 'Subject', 'Term', 'Roll', 'Student Code', 'Student IEMIS', 'Registration No.', 'Symbol No.', 'Student Name', 'CAS Score', 'CAS Level', 'Grade', 'GPA']
+          : ['School IEMIS', 'Class', 'Subject', 'Term', 'Roll', 'Student Code', 'Student IEMIS', 'Registration No.', 'Symbol No.', 'Student Name', 'Theory(50)', 'Practical(50)', 'Total(100)', 'Grade', 'GPA'];
       const rows = Object.values(draftEntries)
         .sort((a, b) => a.rollNo - b.rollNo)
-        .map((e) =>
-          mode === 'cas'
-            ? [schoolProfile.iemisCode, selectedGrade, selectedSubject, selectedTerm, e.rollNo, e.studentCode, e.studentName, e.casScore ?? 0, e.casLevel ?? '', e.gradeLetter, e.gpa]
-            : [schoolProfile.iemisCode, selectedGrade, selectedSubject, selectedTerm, e.rollNo, e.studentCode, e.studentName, e.theory ?? 0, e.practical ?? 0, e.total, e.gradeLetter, e.gpa]
-        );
+        .map((e) => {
+          const st = students.find((s) => s.id === e.studentId);
+          return mode === 'cas'
+            ? [schoolProfile.iemisCode, selectedGrade, selectedSubject, selectedTerm, e.rollNo, e.studentCode, st?.iemisStudentNo || '', st?.registrationNo || '', st?.symbolNo || '', e.studentName, e.casScore ?? 0, e.casLevel ?? '', e.gradeLetter, e.gpa]
+            : [schoolProfile.iemisCode, selectedGrade, selectedSubject, selectedTerm, e.rollNo, e.studentCode, st?.iemisStudentNo || '', st?.registrationNo || '', st?.symbolNo || '', e.studentName, e.theory ?? 0, e.practical ?? 0, e.total, e.gradeLetter, e.gpa];
+        });
       exportRowsToCsv(`IEMIS_Marks_${selectedGrade}_${selectedTerm}.csv`.replace(/\s+/g, '_'), headers, rows);
       notify('IEMIS Marks CSV exported.', 'success');
       return;
@@ -233,9 +234,9 @@ export function MarksEntryModule() {
 
     if (kind === 'students') {
       const rows = students.map((s) => [
-        schoolProfile.iemisCode, s.studentCode, s.fullName, s.grade, s.rollNo, s.gender, s.caste, s.guardianName || '', s.guardianMobile || '',
+        schoolProfile.iemisCode, s.studentCode, s.iemisStudentNo || '', s.registrationNo || '', s.symbolNo || '', s.fullName, s.fullNameNp || '', s.grade, s.rollNo, s.gender, s.caste, s.guardianName || '', s.guardianMobile || '',
       ]);
-      exportRowsToCsv(`IEMIS_Students_${schoolProfile.academicYearBs}.csv`, ['IEMIS', 'Code', 'Name', 'Grade', 'Roll', 'Gender', 'Caste', 'Guardian', 'Mobile'], rows);
+      exportRowsToCsv(`IEMIS_Students_${schoolProfile.academicYearBs}.csv`, ['School IEMIS', 'Code', 'Student IEMIS', 'Registration No.', 'Symbol No.', 'Name', 'Name (Nepali)', 'Grade', 'Roll', 'Gender', 'Caste', 'Guardian', 'Mobile'], rows);
       notify('IEMIS Student Records CSV exported.', 'success');
       return;
     }
