@@ -96,11 +96,11 @@ export async function restoreFromTrash(item: TrashItem): Promise<void> {
   }
 }
 
-export async function downloadFullBackupJson(schoolName = 'Vidyalaya'): Promise<string> {
+export async function downloadFullBackupJson(schoolName = 'SmartBidyalaya'): Promise<string> {
   const backup: Record<string, unknown> = {
     exportedAt: new Date().toISOString(),
     exportedBy: auth.currentUser?.email ?? 'unknown',
-    portal: 'Vidyalaya Smart Portal',
+    portal: 'Smart Bidyalaya Portal',
     collections: {},
   };
 

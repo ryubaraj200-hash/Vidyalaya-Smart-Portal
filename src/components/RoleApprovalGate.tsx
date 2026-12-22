@@ -227,12 +227,12 @@ export function RoleApprovalGate() {
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/pwa-192x192.png"
-              alt="Vidyalaya Smart Portal"
+              alt="Smart Bidyalaya Portal"
               className="w-11 h-11 rounded-xl bg-white p-0.5 shrink-0"
             />
             <div className="min-w-0">
               <h1 className="text-lg font-bold font-display truncate">
-                Vidyalaya Smart Portal
+                Smart Bidyalaya Portal
               </h1>
               <p className="text-xs text-slate-300 truncate">{user?.email}</p>
             </div>

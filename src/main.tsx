@@ -1,9 +1,13 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { cleanStaleBrowserCaches, pruneExpiredCache } from './lib/fastCache';
 import './index.css';
 
+// Layer 6: Instant startup hygiene for expired app caches & stale browser caches
+pruneExpiredCache();
+
 if ('serviceWorker' in navigator) {
-  const cleanupDevSw = async () => {
+  const cleanupAndRefreshSw = async () => {
     try {
       const regs = await navigator.serviceWorker.getRegistrations();
       let hadStaleDev = false;
@@ -18,10 +22,7 @@ if ('serviceWorker' in navigator) {
           void reg.update().catch(() => {});
         }
       }
-      if ((import.meta.env.DEV || hadStaleDev) && 'caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
-      }
+      await cleanStaleBrowserCaches(import.meta.env.DEV || hadStaleDev);
     } catch {
       // ignore SW check errors
     }
@@ -36,7 +37,7 @@ if ('serviceWorker' in navigator) {
     });
   }
 
-  void cleanupDevSw();
+  void cleanupAndRefreshSw();
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

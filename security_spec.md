@@ -1,4 +1,4 @@
-# Vidyalaya Smart Portal — Security Specification (Phase 0 TDD)
+# Smart Bidyalaya Portal — Security Specification (Phase 0 TDD)
 
 ## 1. Data Invariants
 1. All writes require an authenticated user with `request.auth.token.email_verified == true`.

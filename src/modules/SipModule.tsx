@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Edit3,
   Plus,
@@ -10,7 +10,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ModuleAccessToggleBar } from '../components/ModuleAccessToggleBar';
 import { usePortal } from '../context/PortalContext';
-import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
+import { fastFetchDocs, generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
 import { SipAction, SipActionStatus, SipSection, StudentDemographic } from '../types/portal';
 
@@ -72,8 +72,8 @@ export function SipModule() {
     setGenerating(true);
     try {
       const [demoSnap, staffSnap] = await Promise.all([
-        getDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20))),
-        getDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
+        fastFetchDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20))),
+        fastFetchDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
       ]);
       const demos = demoSnap.docs.map((d) => d.data() as StudentDemographic);
       const totalGirls = demos.reduce((a, r) => a + (r.girls || 0), 0);

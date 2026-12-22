@@ -10,9 +10,12 @@ export function isDeveloperEmail(email?: string | null): boolean {
   return DEVELOPER_EMAILS.includes(email.toLowerCase() as (typeof DEVELOPER_EMAILS)[number]);
 }
 
+export const APP_VERSION = '2.0.0';
+export const APP_ENGINE_VERSION = 'v11';
+
 export function getCopyrightNotice(): string {
   const year = new Date().getFullYear();
-  return `© ${year} Vidyalaya Smart Portal. All Rights Reserved.`;
+  return `© ${year} Smart Bidyalaya Portal. All Rights Reserved.`;
 }
 
 export const GENERATED_IMAGES = {

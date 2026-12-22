@@ -1,14 +1,8 @@
-import { useEffect, useState } from 'react';
-import { getCountFromServer, getDocs, limit, query, where } from 'firebase/firestore';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { getCountFromServer, limit, query, where } from 'firebase/firestore';
+const EnrollmentBarChart = lazy(() =>
+  import('../components/EnrollmentBarChart').then((m) => ({ default: m.EnrollmentBarChart }))
+);
 import {
   ArrowUpRight,
   Award,
@@ -40,7 +34,8 @@ import {
 } from 'lucide-react';
 import { ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { schoolCol } from '../lib/firebase';
+import { fastFetchDocs, schoolCol } from '../lib/firebase';
+import { isOnlineNow, readFastCache, writeFastCache } from '../lib/fastCache';
 import { seedSampleSchoolData } from '../lib/seedData';
 import { ModuleId, StudentDemographic } from '../types/portal';
 
@@ -61,40 +56,84 @@ export function DashboardView({ onNavigate }: DashboardProps) {
     canViewCustomRecords,
     canViewLibrary,
     userProfile,
+    activeSchoolId,
     notify,
   } = usePortal();
-  const [counts, setCounts] = useState({
-    students: 0,
-    demoTotal: 0,
-    teachers: 0,
-    smcPta: 0,
-    letters: 0,
-    questions: 0,
-    gallery: 0,
-    trash: 0,
-  });
-  const [chartData, setChartData] = useState<Array<{ grade: string; girls: number; boys: number }>>([]);
+
+  const cachedDash = readFastCache<{
+    counts: {
+      students: number;
+      demoTotal: number;
+      teachers: number;
+      smcPta: number;
+      letters: number;
+      questions: number;
+      gallery: number;
+      trash: number;
+    };
+    chartData: Array<{ grade: string; girls: number; boys: number }>;
+  }>(activeSchoolId, 'dashboard_summary');
+
+  const [counts, setCounts] = useState(
+    cachedDash?.data.counts ?? {
+      students: 0,
+      demoTotal: 0,
+      teachers: 0,
+      smcPta: 0,
+      letters: 0,
+      questions: 0,
+      gallery: 0,
+      trash: 0,
+    }
+  );
+  const [chartData, setChartData] = useState<Array<{ grade: string; girls: number; boys: number }>>(
+    cachedDash?.data.chartData ?? []
+  );
   const [seeding, setSeeding] = useState(false);
 
-  const loadSummary = async () => {
+  const loadSummary = async (forceRefresh = false) => {
+    const cacheHit = readFastCache<{
+      counts: typeof counts;
+      chartData: typeof chartData;
+    }>(activeSchoolId, 'dashboard_summary');
+    if (cacheHit?.data) {
+      setCounts(cacheHit.data.counts);
+      setChartData(cacheHit.data.chartData);
+      if (!forceRefresh && cacheHit.isFresh) return;
+    }
+
     try {
-      const [
-        stuSnap,
-        staffSnap,
-        qSnap,
-        galSnap,
-      ] = await Promise.all([
-        getCountFromServer(query(schoolCol('students'), where('visibility', '==', 'school'))),
-        getDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
-        getCountFromServer(query(schoolCol('questions'), where('visibility', '==', 'school'))),
-        getCountFromServer(query(schoolCol('galleryPlates'), where('visibility', '==', 'school'))),
+      const online = isOnlineNow();
+      const prev = cacheHit?.data.counts ?? counts;
+
+      const [staffSnap, stuCount, qCount, galCount] = await Promise.all([
+        fastFetchDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100)), {
+          forceRefresh,
+          cacheKey: `${activeSchoolId}:staff`,
+        }),
+        online
+          ? getCountFromServer(query(schoolCol('students'), where('visibility', '==', 'school')))
+              .then((r) => r.data().count)
+              .catch(() => prev.students)
+          : Promise.resolve(prev.students),
+        online
+          ? getCountFromServer(query(schoolCol('questions'), where('visibility', '==', 'school')))
+              .then((r) => r.data().count)
+              .catch(() => prev.questions)
+          : Promise.resolve(prev.questions),
+        online
+          ? getCountFromServer(query(schoolCol('galleryPlates'), where('visibility', '==', 'school')))
+              .then((r) => r.data().count)
+              .catch(() => prev.gallery)
+          : Promise.resolve(prev.gallery),
       ]);
 
       let demos: StudentDemographic[] = [];
       if (canViewStudents) {
         try {
-          const demoSnap = await getDocs(
-            query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20))
+          const demoSnap = await fastFetchDocs(
+            query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20)),
+            { forceRefresh, cacheKey: `${activeSchoolId}:demographics` }
           );
           demos = demoSnap.docs
             .map((d) => d.data() as StudentDemographic)
@@ -104,69 +143,76 @@ export function DashboardView({ onNavigate }: DashboardProps) {
         }
       }
 
-      let lettersCount = 0;
-      if (canViewLetterhead) {
+      let lettersCount = prev.letters;
+      if (canViewLetterhead && online) {
         try {
           const letSnap = await getCountFromServer(
             query(schoolCol('letters'), where('visibility', '==', 'school'))
           );
           lettersCount = letSnap.data().count;
         } catch {
-          lettersCount = 0;
+          lettersCount = prev.letters;
         }
+      } else if (!canViewLetterhead) {
+        lettersCount = 0;
       }
 
-      let trashCount = 0;
-      if (isDeveloper) {
+      let trashCount = prev.trash;
+      if (isDeveloper && online) {
         try {
           const tSnap = await getCountFromServer(
             query(schoolCol('trashBin'), where('deletedByUid', '!=', ''))
           );
           trashCount = tSnap.data().count;
         } catch {
-          trashCount = 0;
+          trashCount = prev.trash;
         }
+      } else if (!isDeveloper) {
+        trashCount = 0;
       }
 
       const demoTotal = demos.reduce((acc, r) => acc + (r.girls || 0) + (r.boys || 0), 0);
-
       const teachers = staffSnap.docs.filter((d) => d.data().category === 'teacher').length;
       const smcPta = staffSnap.docs.filter((d) => d.data().category !== 'teacher').length;
 
-      setCounts({
-        students: stuSnap.data().count,
-        demoTotal,
+      const nextCounts = {
+        students: stuCount,
+        demoTotal: canViewStudents ? demoTotal : prev.demoTotal,
         teachers,
         smcPta,
         letters: lettersCount,
-        questions: qSnap.data().count,
-        gallery: galSnap.data().count,
+        questions: qCount,
+        gallery: galCount,
         trash: trashCount,
-      });
+      };
+      const nextChartData = demos.map((r) => ({
+        grade: r.grade.replace('Class ', 'C'),
+        girls: r.girls || 0,
+        boys: r.boys || 0,
+      }));
 
-      setChartData(
-        demos.map((r) => ({
-          grade: r.grade.replace('Class ', 'C'),
-          girls: r.girls || 0,
-          boys: r.boys || 0,
-        }))
-      );
+      setCounts(nextCounts);
+      setChartData(nextChartData);
+      writeFastCache(activeSchoolId, 'dashboard_summary', {
+        counts: nextCounts,
+        chartData: nextChartData,
+      });
     } catch (err) {
       console.warn('Dashboard summary notice:', err);
     }
   };
 
   useEffect(() => {
-    void loadSummary();
+    void loadSummary(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDeveloper, canViewStudents, canViewLetterhead]);
+  }, [activeSchoolId, isDeveloper, canViewStudents, canViewLetterhead]);
 
   const handleLoadSample = async () => {
     setSeeding(true);
     try {
       await seedSampleSchoolData();
       notify('Sample Nepali school dataset loaded across all 9 modules.', 'success');
-      await loadSummary();
+      await loadSummary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to load sample data.', 'error');
     } finally {
@@ -329,24 +375,9 @@ export function DashboardView({ onNavigate }: DashboardProps) {
             </button>
           </div>
           {chartData.length > 0 ? (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                  <XAxis dataKey="grade" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: '8px',
-                      border: '1px solid #e2e8f0',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="girls" name="Girls (छात्रा)" fill="#9f1239" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="boys" name="Boys (छात्र)" fill="#0f2744" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <Suspense fallback={<div className="h-64 w-full bg-slate-100 rounded-lg animate-pulse" />}>
+              <EnrollmentBarChart data={chartData} />
+            </Suspense>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center py-12 text-center border border-dashed border-slate-200 rounded-lg">
               <GraduationCap className="w-8 h-8 text-slate-300 mb-2" />

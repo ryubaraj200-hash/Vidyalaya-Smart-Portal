@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarCheck, Edit3, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
-import { getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   CALENDAR_ILLUSTRATIONS,
   HumanActionIllustration,
@@ -8,7 +8,7 @@ import {
 } from '../components/CalendarIllustrations';
 import { BS_MONTHS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
+import { fastFetchDocs, generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { compressImageFile, limit, softDeleteToTrash } from '../lib/utils';
 import { SchoolActivity } from '../types/portal';
 
@@ -135,7 +135,7 @@ export function ActivitiesModule() {
       where('sourceActivityId', '==', actId),
       limit(5)
     );
-    const snap = await getDocs(qCal);
+    const snap = await fastFetchDocs(qCal);
     const calPayload = {
       monthIndex: payload.monthIndex,
       day: payload.day,

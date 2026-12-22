@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   ClipboardList,
   Download,
@@ -11,7 +11,7 @@ import {
 import { ClassMarkLedger } from '../components/ClassMarkLedger';
 import { GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
+import { fastFetchDocs, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
 import {
   calcCasFromLearning,
   calcNepalGrade,
@@ -460,7 +460,7 @@ export function MarksEntryModule() {
       return;
     }
 
-    const demoSnap = await getDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20)));
+    const demoSnap = await fastFetchDocs(query(schoolCol('studentDemographics'), where('visibility', '==', 'school'), limit(20)));
     const inf = schoolProfile.infrastructure;
     exportRowsToCsv(
       `IEMIS_Infrastructure_${schoolProfile.academicYearBs}.csv`,

@@ -23,10 +23,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Vidyalaya Smart Portal',
-          short_name: 'Vidyalaya',
+          name: 'Smart Bidyalaya Portal',
+          short_name: 'Smart Bidyalaya',
           description:
-            'Vidyalaya Smart Portal — Digital academic, communication, and campus administration portal with e-signed leave, marks entry, calendar, and meeting minutes.',
+            'Smart Bidyalaya Portal — Digital academic, communication, and campus administration portal with e-signed leave, marks entry, calendar, and meeting minutes.',
           theme_color: '#0260c4',
           background_color: '#f8fafc',
           display: 'standalone',
@@ -66,6 +66,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cacheId: 'sbp-v11',
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
@@ -77,15 +78,32 @@ export default defineConfig(() => {
             '**/vendor-qr-*.js',
           ],
           navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/vendor-(?:charts|qr)-.*\.js$/i,
+              urlPattern: /\/assets\/.*\.js$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'v9-lazy-vendors-cache',
+                cacheName: 'v11-app-chunks-cache',
                 expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 60,
+                  purgeOnQuotaError: true,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/(?:manifest\.webmanifest|favicon.*\.(?:ico|png)|pwa-.*\.png|apple-touch-icon\.png)$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'v11-pwa-meta-cache',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -96,10 +114,11 @@ export default defineConfig(() => {
               urlPattern: /\.(?:png|jpg|jpeg|webp|gif)$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'v9-images-cache',
+                cacheName: 'v11-images-cache',
                 expiration: {
                   maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -110,10 +129,11 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'v9-google-fonts-cache',
+                cacheName: 'v11-google-fonts-cache',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -124,10 +144,11 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'v9-gstatic-fonts-cache',
+                cacheName: 'v11-gstatic-fonts-cache',
                 expiration: {
-                  maxEntries: 10,
+                  maxEntries: 12,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -162,7 +183,10 @@ export default defineConfig(() => {
     ],
     build: {
       target: 'es2020',
+      sourcemap: false,
+      cssMinify: true,
       cssCodeSplit: true,
+      modulePreload: { polyfill: false },
       reportCompressedSize: false,
       chunkSizeWarningLimit: 900,
       rollupOptions: {

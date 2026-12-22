@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { getDocs, limit, query, where } from 'firebase/firestore';
+import { limit, query, where } from 'firebase/firestore';
 import { GraduationCap, Printer, Search } from 'lucide-react';
 import { GRADES } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { schoolCol } from '../lib/firebase';
+import { fastFetchDocs, schoolCol } from '../lib/firebase';
 import {
   formatNum,
   getEntryCasLearning,
@@ -51,9 +51,9 @@ export function ParentResultPortalModule() {
     setResult(null);
     try {
       const [stuSnap, sheetSnap, attSnap] = await Promise.all([
-        getDocs(query(schoolCol('students'), where('visibility', '==', 'school'), limit(250))),
-        getDocs(query(schoolCol('markSheets'), where('visibility', '==', 'school'), limit(200))),
-        getDocs(query(schoolCol('attendance'), where('visibility', '==', 'school'), limit(300))),
+        fastFetchDocs(query(schoolCol('students'), where('visibility', '==', 'school'), limit(250))),
+        fastFetchDocs(query(schoolCol('markSheets'), where('visibility', '==', 'school'), limit(200))),
+        fastFetchDocs(query(schoolCol('attendance'), where('visibility', '==', 'school'), limit(300))),
       ]);
 
       const key = rollOrCode.trim().toLowerCase();

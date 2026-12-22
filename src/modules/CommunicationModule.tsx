@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   Check,
   Edit3,
@@ -17,7 +17,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ROLE_LABELS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
+import { fastFetchDocs, generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
 import { formatTimestamp, softDeleteToTrash } from '../lib/utils';
 import { ChannelType, ChatMessage, StaffRecord, Student } from '../types/portal';
 
@@ -90,8 +90,8 @@ export function CommunicationModule() {
     void (async () => {
       try {
         const [stSnap, stuSnap] = await Promise.all([
-          getDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
-          getDocs(query(schoolCol('students'), where('visibility', '==', 'school'), limit(100))),
+          fastFetchDocs(query(schoolCol('staff'), where('visibility', '==', 'school'), limit(100))),
+          fastFetchDocs(query(schoolCol('students'), where('visibility', '==', 'school'), limit(100))),
         ]);
         setStaffList(stSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StaffRecord, 'id'>) })));
         setStudentList(stuSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Student, 'id'>) })));

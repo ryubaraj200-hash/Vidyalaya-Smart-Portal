@@ -19,11 +19,17 @@ import {
   DEFAULT_SCHOOL_ID,
   googleProvider,
   handleFirestoreError,
+  isTransientNetworkError,
   OperationType,
   schoolCol,
   schoolDoc,
   setActiveSchoolId,
 } from '../lib/firebase';
+import {
+  purgeAllSmartCaches,
+  readFastCache,
+  writeFastCache,
+} from '../lib/fastCache';
 import {
   captureInviteTokenFromUrl,
   clearPendingInviteToken,
@@ -68,6 +74,7 @@ interface PortalContextValue {
   toasts: ToastMessage[];
   notify: (text: string, tone?: 'success' | 'error' | 'info') => void;
   dismissToast: (id: string) => void;
+  clearAppCache: () => Promise<void>;
 }
 
 const PortalContext = createContext<PortalContextValue | undefined>(undefined);
@@ -100,11 +107,16 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let unsubUserDoc: (() => void) | null = null;
+    let bootTimer: number | undefined;
 
     const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
       if (unsubUserDoc) {
         unsubUserDoc();
         unsubUserDoc = null;
+      }
+      if (bootTimer !== undefined) {
+        window.clearTimeout(bootTimer);
+        bootTimer = undefined;
       }
       setUser(firebaseUser);
       if (!firebaseUser) {
@@ -121,10 +133,44 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       const dev = isDeveloperEmail(firebaseUser.email) && firebaseUser.emailVerified;
       const userRef = doc(db, 'users', firebaseUser.uid);
 
+      // Layer 1: Instant 0ms boot hydration from cached user profile so low-bandwidth phones never spin on startup
+      const cachedUser = readFastCache<UserProfile>('auth', `user_${firebaseUser.uid}`);
+      if (cachedUser?.data) {
+        const cachedSid = cachedUser.data.schoolId || DEFAULT_SCHOOL_ID;
+        setActiveSchoolId(cachedSid);
+        setActiveSchoolIdState(cachedSid);
+        setUserProfile(cachedUser.data);
+        const cachedSchool = readFastCache<SchoolProfile>(cachedSid, 'schoolProfile');
+        if (cachedSchool?.data) setSchoolProfile(cachedSchool.data);
+        const cachedSubj = readFastCache<string[]>(cachedSid, 'customSubjects');
+        if (cachedSubj?.data) setCustomSubjects(cachedSubj.data);
+        setAuthReady(true);
+      } else {
+        // Safety cap: never hang infinitely on "Loading..." if cellular drops during initial auth fetch
+        bootTimer = window.setTimeout(() => {
+          if (dev) {
+            setUserProfile({
+              uid: firebaseUser.uid,
+              email: firebaseUser.email || '',
+              displayName: firebaseUser.displayName || 'Developer',
+              role: 'developer',
+              schoolId: DEFAULT_SCHOOL_ID,
+              approvalStatus: 'approved',
+              isVerified: true,
+            });
+          }
+          setAuthReady(true);
+        }, 3500);
+      }
+
       // Real-time listener so pending users unlock into the portal the instant School/Developer approves
       unsubUserDoc = onSnapshot(
         userRef,
         (snap) => {
+          if (bootTimer !== undefined) {
+            window.clearTimeout(bootTimer);
+            bootTimer = undefined;
+          }
           if (snap.exists()) {
             const data = snap.data() as UserProfile;
             if (dev && (data.role !== 'developer' || data.approvalStatus === 'pending' || data.approvalStatus === 'rejected')) {
@@ -226,6 +272,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
               setActiveSchoolIdState(resolvedSchoolId);
             }
             setUserProfile(data);
+            writeFastCache('auth', `user_${firebaseUser.uid}`, data, 5 * 60 * 1000, 7 * 24 * 60 * 60 * 1000);
             setAuthReady(true);
           } else {
             const activeInvite = !dev ? getPendingInviteToken() : null;
@@ -362,6 +409,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      if (bootTimer !== undefined) window.clearTimeout(bootTimer);
       if (unsubUserDoc) unsubUserDoc();
       unsubAuth();
     };
@@ -395,15 +443,27 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     if (!authReady || !uid || !profileReady) return;
     setActiveSchoolId(activeSchoolId);
 
+    // Layer 3: Hydrate per-school profile & subjects synchronously before network listener responds
+    const cachedProf = readFastCache<SchoolProfile>(activeSchoolId, 'schoolProfile');
+    if (cachedProf?.data) {
+      setSchoolProfile({ ...DEFAULT_SCHOOL_PROFILE, ...cachedProf.data });
+    }
+    const cachedSubjects = readFastCache<string[]>(activeSchoolId, 'customSubjects');
+    if (cachedSubjects?.data) {
+      setCustomSubjects(cachedSubjects.data);
+    }
+
     const unsubProfile = onSnapshot(
       schoolDoc('schoolProfile', 'main'),
       (snap) => {
         if (snap.exists()) {
-          setSchoolProfile({
+          const merged: SchoolProfile = {
             ...DEFAULT_SCHOOL_PROFILE,
             ...(snap.data() as Partial<SchoolProfile>),
             id: snap.id,
-          });
+          };
+          setSchoolProfile(merged);
+          writeFastCache(activeSchoolId, 'schoolProfile', merged, 5 * 60 * 1000, 7 * 24 * 60 * 60 * 1000);
         } else {
           setSchoolProfile(DEFAULT_SCHOOL_PROFILE);
         }
@@ -425,8 +485,13 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           .map((d) => String(d.data().name || '').trim())
           .filter(Boolean);
         setCustomSubjects(names);
+        writeFastCache(activeSchoolId, 'customSubjects', names, 10 * 60 * 1000, 7 * 24 * 60 * 60 * 1000);
       },
       (err) => {
+        if (isTransientNetworkError(err)) {
+          console.warn('customSubjects transient network notice — keeping cached subjects:', err.message);
+          return;
+        }
         handleFirestoreError(err, OperationType.LIST, 'customSubjects');
       }
     );
@@ -530,6 +595,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     notify('Signed out safely.', 'info');
   }, [notify]);
 
+  const clearAppCache = useCallback(async () => {
+    await purgeAllSmartCaches();
+    notify('क्यास सफा भयो! पोर्टल अब झन् छिटो चल्नेछ।', 'success');
+  }, [notify]);
+
   const actualRole: UserRole = isDeveloper ? 'developer' : userProfile?.role ?? 'parent';
   const effectiveRole: UserRole = isDeveloper && viewAsRole ? viewAsRole : actualRole;
   const isStaff = isApproved && (effectiveRole === 'developer' || effectiveRole === 'head_teacher' || effectiveRole === 'teacher');
@@ -595,6 +665,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         toasts,
         notify,
         dismissToast,
+        clearAppCache,
       }}
     >
       {children}

@@ -30,6 +30,7 @@ import {
   UserCheck,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { CopyrightFooter } from './components/CopyrightFooter';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -38,6 +39,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ROLE_LABELS } from './constants/school';
 import { PortalProvider, usePortal } from './context/PortalContext';
+import { canPrefetchAssets } from './lib/fastCache';
 import { ModuleId } from './types/portal';
 
 const AccountCredentialsModal = lazy(() =>
@@ -128,6 +130,48 @@ const DeveloperControlPanel = lazy(() =>
   import('./modules/DeveloperControlPanel').then((m) => ({ default: m.DeveloperControlPanel }))
 );
 
+// Layer 4: Network-aware module chunk prefetcher (skipped automatically on Save-Data / 2G)
+const MODULE_PREFETCH: Partial<Record<ModuleId, () => Promise<unknown>>> = {
+  dashboard: () => import('./modules/DashboardView'),
+  profile: () => import('./modules/SchoolProfileModule'),
+  letterhead: () => import('./modules/LetterheadModule'),
+  sip: () => import('./modules/SipModule'),
+  communication: () => import('./modules/CommunicationModule'),
+  gallery: () => import('./modules/GalleryModule'),
+  questions: () => import('./modules/QuestionBankModule'),
+  staff: () => import('./modules/StaffDirectoryModule'),
+  students: () => import('./modules/StudentDemographicsModule'),
+  attendance: () => import('./modules/QrAttendanceModule'),
+  signed_leave: () => import('./modules/SignedLeaveModule'),
+  marks_entry: () => import('./modules/MarksEntryModule'),
+  parent_result: () => import('./modules/ParentResultPortalModule'),
+  calendar: () => import('./modules/AcademicCalendarModule'),
+  alerts: () => import('./modules/AlertsSchedulerModule'),
+  activities: () => import('./modules/ActivitiesModule'),
+  custom_records: () => import('./modules/CustomRecordsModule'),
+  minutes: () => import('./modules/MeetingMinutesModule'),
+  support_dev: () => import('./modules/SupportDeveloperModule'),
+  fees: () => import('./modules/FeesAccountingModule'),
+  library_inventory: () => import('./modules/LibraryInventoryModule'),
+  certificates: () => import('./modules/CertificatesModule'),
+  parent_notifications: () => import('./modules/ParentNotificationsModule'),
+  admissions_transport: () => import('./modules/AdmissionsTransportModule'),
+  class_notes: () => import('./modules/ClassNotesModule'),
+  approvals: () => import('./components/MemberApprovalsPanel'),
+  developer: () => import('./modules/DeveloperControlPanel'),
+};
+
+const prefetchedIds = new Set<ModuleId>();
+function prefetchModuleChunk(id: ModuleId): void {
+  if (prefetchedIds.has(id) || !canPrefetchAssets()) return;
+  const loader = MODULE_PREFETCH[id];
+  if (!loader) return;
+  prefetchedIds.add(id);
+  void loader().catch(() => {
+    prefetchedIds.delete(id);
+  });
+}
+
 function ModuleSkeleton() {
   return (
     <div className="space-y-4 animate-pulse">
@@ -205,6 +249,7 @@ function PortalShell() {
     logout,
     toasts,
     dismissToast,
+    clearAppCache,
   } = usePortal();
 
   const [activeMod, setActiveMod] = useState<ModuleId>('dashboard');
@@ -217,11 +262,11 @@ function PortalShell() {
         <div className="text-center space-y-4 bg-white/90 backdrop-blur-md px-10 py-8 rounded-2xl shadow-2xl border border-white/60">
           <img
             src="/pwa-192x192.png"
-            alt="Vidyalaya Smart Portal"
+            alt="Smart Bidyalaya Portal"
             className="w-16 h-16 rounded-2xl mx-auto shadow-lg border-2 border-white object-cover"
           />
           <p className="text-sm text-slate-800 font-bold tracking-tight">
-            Vidyalaya Smart Portal
+            Smart Bidyalaya Portal
           </p>
           <p className="text-xs text-slate-600 font-medium">Loading...</p>
         </div>
@@ -373,7 +418,7 @@ function PortalShell() {
       <div className="px-5 py-5 border-b border-white/10 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-base font-bold font-display tracking-tight truncate">
-            Vidyalaya Portal
+            Smart Bidyalaya Portal
           </p>
           <p className="text-[11px] text-rose-200 truncate font-mono mt-0.5">
             AY {schoolProfile.academicYearBs} · FY {schoolProfile.fiscalYearBs}
@@ -395,6 +440,8 @@ function PortalShell() {
           return (
             <button
               key={item.id}
+              onMouseEnter={() => prefetchModuleChunk(item.id)}
+              onTouchStart={() => prefetchModuleChunk(item.id)}
               onClick={() => {
                 setActiveMod(item.id);
                 setDrawerOpen(false);
@@ -427,6 +474,15 @@ function PortalShell() {
           </p>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => void clearAppCache()}
+            className="p-2 rounded-lg text-emerald-300 hover:text-emerald-200 hover:bg-white/10 shrink-0 cursor-pointer"
+            title="क्यास सफा गर्नुहोस् (Clear Cache & Speed Up)"
+            aria-label="Clear Cache"
+          >
+            <Zap className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => {

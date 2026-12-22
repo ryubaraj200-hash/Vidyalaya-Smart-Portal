@@ -18,6 +18,18 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public static getDerivedStateFromError(error: Error): State {
     let message = error.message || 'An unexpected error occurred.';
+    const lower = message.toLowerCase();
+    if (
+      lower.includes('dynamically imported module') ||
+      lower.includes('loading chunk') ||
+      lower.includes('network_timeout') ||
+      lower.includes('failed to fetch')
+    ) {
+      return {
+        hasError: true,
+        message: 'कमजोर इन्टरनेट वा अपडेटको कारण पेज खुल्न ढिला भयो। कृपया पुनः प्रयास गर्नुहोस्। (Slow connection or new update detected — please tap Retry.)',
+      };
+    }
     try {
       const parsed = JSON.parse(message);
       if (parsed.error && parsed.operationType) {
@@ -49,7 +61,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0f2744] text-white text-sm font-medium hover:bg-[#16365c] transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0f2744] text-white text-sm font-medium hover:bg-[#16365c] transition-colors cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               Reload Portal

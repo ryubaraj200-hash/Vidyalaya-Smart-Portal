@@ -56,7 +56,7 @@ export function PWAInstallButton() {
                   Scroll down and tap <strong>Add to Home Screen</strong>.
                 </li>
                 <li>
-                  Tap <strong>Add</strong> to open Vidyalaya Portal like a mobile app.
+                  Tap <strong>Add</strong> to open Smart Bidyalaya Portal like a mobile app.
                 </li>
               </ol>
               <button
