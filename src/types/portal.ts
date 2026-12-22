@@ -465,8 +465,11 @@ export interface StudentMarkEntry {
   studentCode: string;
   studentName: string;
   rollNo: number;
-  casScore?: number; // 0-100 for Class 1-5
+  casScore?: number; // 0-100 equivalent % for Class 1-5
   casLevel?: string;
+  learningTotal?: number; // Total Learning Achievement count (कुल सिकाइ उपलब्धि)
+  learningObtained?: number; // Obtained Learning Achievement count (प्राप्त सिकाइ उपलब्धि)
+  casPercentage?: number; // (learningObtained / learningTotal) * 100
   theory?: number; // 0-50 for Class 6-8+
   practical?: number; // 0-50 for Class 6-8+
   total: number;
