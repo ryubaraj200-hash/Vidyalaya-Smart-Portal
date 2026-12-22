@@ -645,7 +645,7 @@ service cloud.firestore {
           'category', 'fullName', 'fullNameNp', 'gender', 'caste', 'mobile', 'email',
           'designation', 'level', 'postType', 'sheetrollNo', 'licenseNo', 'qualification',
           'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects',
-          'createdBy', 'visibility', 'createdAt', 'updatedAt'
+          'photoDataUrl', 'createdBy', 'visibility', 'createdAt', 'updatedAt'
         ])
         && d.category in ['teacher', 'smc', 'pta']
         && isNonEmptyStr(d.fullName, 140)
@@ -664,6 +664,7 @@ service cloud.firestore {
         && (!('assignedClassTeacher' in d) || isStr(d.assignedClassTeacher, 40))
         && (!('teachingClasses' in d) || isValidStringList(d.teachingClasses, 20))
         && (!('teachingSubjects' in d) || isValidStringList(d.teachingSubjects, 30))
+        && (!('photoDataUrl' in d) || isStr(d.photoDataUrl, 150000))
         && isValidId(d.createdBy)
         && d.visibility == 'school'
         && d.createdAt is timestamp
@@ -685,7 +686,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'category', 'fullName', 'fullNameNp', 'gender', 'caste', 'mobile', 'email',
           'designation', 'level', 'postType', 'sheetrollNo', 'licenseNo', 'qualification',
-          'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects', 'updatedAt'
+          'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects', 'photoDataUrl', 'updatedAt'
         ]);
       allow delete: if isValidId(staffId) && isStaff();
     }
@@ -1678,7 +1679,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'category', 'fullName', 'fullNameNp', 'gender', 'caste', 'mobile', 'email',
             'designation', 'level', 'postType', 'sheetrollNo', 'licenseNo', 'qualification',
-            'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects', 'updatedAt'
+            'tpdTraining', 'assignedClassTeacher', 'teachingClasses', 'teachingSubjects', 'photoDataUrl', 'updatedAt'
           ]);
         allow delete: if isValidId(staffId) && isStaffOf(schoolId);
       }

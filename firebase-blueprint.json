@@ -207,6 +207,7 @@
         "assignedClassTeacher": { "type": "string", "maxLength": 40 },
         "teachingClasses": { "type": "array" },
         "teachingSubjects": { "type": "array" },
+        "photoDataUrl": { "type": "string", "maxLength": 150000 },
         "createdBy": { "type": "string", "maxLength": 128 },
         "visibility": { "type": "string", "enum": ["school"] },
         "createdAt": { "type": "string", "format": "date-time" },

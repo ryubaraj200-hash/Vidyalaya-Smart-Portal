@@ -27,8 +27,8 @@ function createOptimizedFirestore(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 15 },
+        experimentalAutoDetectLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 5 },
         localCache: persistentLocalCache({
           cacheSizeBytes: MAX_FIRESTORE_CACHE_BYTES,
           tabManager: persistentMultipleTabManager(),
@@ -223,36 +223,39 @@ export async function fastFetchDocs(
 
 async function testConnection() {
   if (!isOnlineNow()) return;
+  // Probe lightweight HTTPS REST endpoint first so genuine offline/blocked networks don't stall the Watch stream
+  try {
+    const res = await withTimeout(
+      fetch(
+        `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/test/connection?key=${firebaseConfig.apiKey}`
+      ),
+      3500
+    );
+    if (res.status === 400 || res.status === 403) {
+      console.error('Please check your Firebase configuration.');
+      return;
+    }
+    if (res.status !== 200 && res.status !== 404) {
+      return;
+    }
+  } catch {
+    // Device has no healthy internet connection right now — operate smoothly from local cache
+    return;
+  }
+
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      // Double-check reachability over plain HTTPS so weak cellular/proxy stalls don't raise a false config error
-      try {
-        const res = await withTimeout(
-          fetch(
-            `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/test/connection?key=${firebaseConfig.apiKey}`
-          ),
-          5000
-        );
-        if (res.status === 200 || res.status === 404) {
-          console.warn('Firestore streaming slow on current network — operating smoothly with local cache.');
-          return;
-        }
-        if (res.status === 400 || res.status === 403) {
-          console.error('Please check your Firebase configuration.');
-        }
-      } catch {
-        console.warn('Temporary weak/offline connection — using cached data until network stabilizes.');
-      }
+      console.warn('Firestore live stream delayed on current network — operating smoothly with local cache.');
     }
   }
 }
 
-// Defer connection probe so it never steals cellular bandwidth during initial boot
+// Defer connection probe briefly so it never steals cellular bandwidth during initial paint
 if (typeof window !== 'undefined') {
   window.setTimeout(() => {
     void testConnection();
-  }, 2500);
+  }, 1500);
 }
 

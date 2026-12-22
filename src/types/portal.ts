@@ -270,6 +270,7 @@ export interface StaffRecord {
   assignedClassTeacher?: string;
   teachingClasses?: string[];
   teachingSubjects?: string[];
+  photoDataUrl?: string;
   createdBy: string;
   visibility: 'school';
   createdAt?: unknown;

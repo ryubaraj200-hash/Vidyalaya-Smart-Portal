@@ -66,15 +66,42 @@ h1, h2, h3, h4, .font-display {
   background-size: 200% 200%;
 }
 
-/* Soft, ultra-light pastel gradient for the main portal shell (fast paint on mobile) */
+@keyframes vidyalayaSoftFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  25% {
+    background-position: 100% 25%;
+  }
+  50% {
+    background-position: 100% 100%;
+  }
+  75% {
+    background-position: 0% 75%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Soft, smooth auto color-changing pastel gradient for the main portal shell */
 .auto-bg-soft {
   background: linear-gradient(
-    135deg,
-    #e0f2fe 0%,
-    #fce7f3 35%,
-    #fef3c7 68%,
-    #d1fae5 100%
+    -45deg,
+    #dbeafe,
+    #ede9fe,
+    #fce7f3,
+    #fef3c7,
+    #d1fae5,
+    #cffafe
   );
+  background-size: 320% 320%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auto-bg-soft {
+    animation: vidyalayaSoftFlow 22s ease-in-out infinite;
+  }
 }
 
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {

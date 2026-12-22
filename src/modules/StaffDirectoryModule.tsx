@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
-import { Edit3, Plus, Trash2, Users, X } from 'lucide-react';
+import { Camera, Edit3, Plus, Trash2, Upload, Users, X } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
 import {
   CASTE_OPTIONS,
@@ -9,8 +9,8 @@ import {
   TEACHER_LEVELS,
 } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
-import { generateDocId, handleFirestoreError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
-import { softDeleteToTrash } from '../lib/utils';
+import { generateDocId, handleFirestoreError, isTransientNetworkError, OperationType, schoolCol, schoolDoc } from '../lib/firebase';
+import { compressImageFile, softDeleteToTrash } from '../lib/utils';
 import { StaffCategory, StaffRecord } from '../types/portal';
 
 export function StaffDirectoryModule() {
@@ -21,6 +21,8 @@ export function StaffDirectoryModule() {
   const [editing, setEditing] = useState<StaffRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StaffRecord | null>(null);
   const [customSubjectInput, setCustomSubjectInput] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState<{ name: string; role: string; src: string } | null>(null);
 
   const [form, setForm] = useState({
     category: 'teacher' as StaffCategory,
@@ -40,6 +42,7 @@ export function StaffDirectoryModule() {
     assignedClassTeacher: 'None',
     teachingClasses: [] as string[],
     teachingSubjects: [] as string[],
+    photoDataUrl: '',
   });
 
   useEffect(() => {
@@ -57,7 +60,13 @@ export function StaffDirectoryModule() {
         }));
         setRecords(list);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'staff')
+      (err) => {
+        if (isTransientNetworkError(err)) {
+          console.warn('staff listener transient network notice:', err.message);
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, 'staff');
+      }
     );
   }, []);
 
@@ -81,6 +90,7 @@ export function StaffDirectoryModule() {
       assignedClassTeacher: 'None',
       teachingClasses: [],
       teachingSubjects: [],
+      photoDataUrl: '',
     });
     setShowForm(true);
   };
@@ -105,8 +115,29 @@ export function StaffDirectoryModule() {
       assignedClassTeacher: r.assignedClassTeacher || 'None',
       teachingClasses: r.teachingClasses || [],
       teachingSubjects: r.teachingSubjects || [],
+      photoDataUrl: r.photoDataUrl || '',
     });
     setShowForm(true);
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await compressImageFile(file, 260, 0.72);
+      if (dataUrl.length > 145000) {
+        notify('फोटो अलि ठूलो भयो — कृपया सानो साइजको फोटो छान्नुहोस्।', 'error');
+        return;
+      }
+      setForm((prev) => ({ ...prev, photoDataUrl: dataUrl }));
+      notify('फोटो तयार भयो — सेभ गर्न Save थिच्नुहोस्।', 'info');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Photo upload failed.', 'error');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
   };
 
   const toggleMulti = (field: 'teachingClasses' | 'teachingSubjects', val: string) => {
@@ -164,6 +195,7 @@ export function StaffDirectoryModule() {
       assignedClassTeacher: form.assignedClassTeacher,
       teachingClasses: form.teachingClasses.slice(0, 20),
       teachingSubjects: form.teachingSubjects.slice(0, 30),
+      photoDataUrl: form.photoDataUrl || '',
     };
     try {
       if (editing) {
@@ -292,6 +324,51 @@ export function StaffDirectoryModule() {
             <button type="button" onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-700">
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Photo Upload for Teacher, SMC & PTA */}
+          <div className="flex flex-wrap items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="w-16 h-16 rounded-xl border border-slate-300 bg-white overflow-hidden flex items-center justify-center shrink-0">
+              {form.photoDataUrl ? (
+                <img
+                  src={form.photoDataUrl}
+                  alt="Member portrait preview"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Camera className="w-6 h-6 text-slate-400" />
+              )}
+            </div>
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <p className="text-xs font-semibold text-slate-800">
+                Passport Size Photo ({form.category === 'teacher' ? 'शिक्षक फोटो' : form.category === 'smc' ? 'वि.व्य.स. सदस्य फोटो' : 'शि.अ.सं. सदस्य फोटो'})
+              </p>
+              <p className="text-[11px] text-slate-500 font-devanagari">
+                फोटो स्वतः सानो (low-data) साइजमा कम्प्रेस भएर सुरक्षित हुन्छ।
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0f2744] hover:bg-[#16365c] text-white cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingPhoto ? 'अपलोड हुँदैछ...' : form.photoDataUrl ? 'फोटो बदल्नुहोस्' : 'फोटो अपलोड गर्नुहोस्'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => void handlePhotoUpload(e)}
+                    disabled={uploadingPhoto}
+                  />
+                </label>
+                {form.photoDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, photoDataUrl: '' }))}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 cursor-pointer"
+                  >
+                    हटाउनुहोस्
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -501,8 +578,32 @@ export function StaffDirectoryModule() {
                 {currentList.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50 align-top">
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{r.fullName}</p>
-                      {r.fullNameNp && <p className="text-xs text-slate-500 font-devanagari">{r.fullNameNp}</p>}
+                      <div className="flex items-center gap-3">
+                        {r.photoDataUrl ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewPhoto({
+                                name: r.fullName,
+                                role: r.designation || r.category.toUpperCase(),
+                                src: r.photoDataUrl!,
+                              })
+                            }
+                            className="w-10 h-11 rounded-lg overflow-hidden border border-slate-200 shrink-0 cursor-pointer hover:ring-2 hover:ring-[#0f2744]/40 transition"
+                            title="फोटो ठूलो हेर्नुहोस्"
+                          >
+                            <img src={r.photoDataUrl} alt={r.fullName} className="w-full h-full object-cover" />
+                          </button>
+                        ) : (
+                          <div className="w-10 h-11 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-xs font-bold text-slate-500 shrink-0">
+                            {(r.fullName || '?').slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">{r.fullName}</p>
+                          {r.fullNameNp && <p className="text-xs text-slate-500 font-devanagari">{r.fullNameNp}</p>}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-slate-600 text-xs">
                       <p>{r.gender}</p>
@@ -564,6 +665,38 @@ export function StaffDirectoryModule() {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void handleSoftDelete()}
       />
+
+      {previewPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div
+            className="bg-white rounded-2xl p-4 max-w-xs w-full shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900 truncate">{previewPhoto.name}</p>
+                <p className="text-xs text-slate-500 truncate">{previewPhoto.role}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewPhoto(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close photo preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={previewPhoto.src}
+              alt={previewPhoto.name}
+              className="w-full rounded-xl object-cover border border-slate-200 max-h-80"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

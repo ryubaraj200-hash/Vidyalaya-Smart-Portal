@@ -46,10 +46,10 @@ export function canPrefetchAssets(): boolean {
 
 export function getNetworkTimeoutMs(): number {
   const conn = getConnection();
-  if (!conn) return 5000;
-  if (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g') return 7500;
-  if (conn.effectiveType === '3g') return 5500;
-  return 4500;
+  if (!conn) return 3500;
+  if (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g') return 5000;
+  if (conn.effectiveType === '3g') return 4000;
+  return 3200;
 }
 
 export async function withTimeout<T>(promise: Promise<T>, timeoutMs = getNetworkTimeoutMs()): Promise<T> {

@@ -536,7 +536,7 @@ function PortalShell() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 lg:px-8 h-16 flex items-center justify-between gap-4 no-print">
+        <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-white/60 shadow-sm px-4 lg:px-8 h-16 flex items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setDrawerOpen(true)}
