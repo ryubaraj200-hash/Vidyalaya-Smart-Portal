@@ -13,23 +13,15 @@ import { BS_MONTHS } from '../constants/school';
 import { usePortal } from '../context/PortalContext';
 import { generateDocId, handleFirestoreError, OperationType, sanitizeDocId, schoolCol, schoolDoc } from '../lib/firebase';
 import { softDeleteToTrash } from '../lib/utils';
-import { LeaveCategory, SignedLeaveApplication, StaffRecord, Student } from '../types/portal';
+import { SignedLeaveApplication, StaffRecord, Student } from '../types/portal';
 
-const LEAVE_CATEGORIES: LeaveCategory[] = [
+const LEAVE_SUGGESTIONS: string[] = [
   'Casual (भैपरी)',
   'Sick (बिरामी)',
   'Festival (पर्व)',
   'Study (अध्ययन)',
   'Other (अन्य)',
 ];
-
-const ALLOWANCE: Record<string, number> = {
-  'Casual (भैपरी)': 12,
-  'Sick (बिरामी)': 12,
-  'Festival (पर्व)': 6,
-  'Study (अध्ययन)': 3,
-  'Other (अन्य)': 6,
-};
 
 export function SignedLeaveModule() {
   const { user, userProfile, effectiveRole, isStaff, isAdminOrHead, isDeveloper, schoolProfile, notify } = usePortal();
@@ -44,7 +36,7 @@ export function SignedLeaveModule() {
   const [deleteTarget, setDeleteTarget] = useState<SignedLeaveApplication | null>(null);
 
   const [form, setForm] = useState({
-    leaveCategory: LEAVE_CATEGORIES[0],
+    leaveCategory: '',
     studentId: '',
     monthBs: BS_MONTHS[0] as string,
     dayStart: 12,
@@ -94,6 +86,11 @@ export function SignedLeaveModule() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    const cleanCategory = form.leaveCategory.trim().slice(0, 80);
+    if (!cleanCategory) {
+      notify('कृपया बिदाको प्रकार (Leave Type) लेख्नुहोस् वा छान्नुहोस्।', 'error');
+      return;
+    }
     if (!form.signature) {
       notify('Please draw or upload your digital signature before submitting.', 'error');
       return;
@@ -130,7 +127,7 @@ export function SignedLeaveModule() {
     try {
       await setDoc(schoolDoc('signedLeaves', id), {
         applicantType: tab,
-        leaveCategory: form.leaveCategory,
+        leaveCategory: cleanCategory,
         applicantName,
         applicantRoleLabel: tab === 'teacher' ? 'Teacher / Staff' : 'Student (via Parent)',
         ...extraStudent,
@@ -250,18 +247,6 @@ export function SignedLeaveModule() {
     }
   };
 
-  // Compute remaining teacher leave balance for signed-in user
-  const myApprovedTeacherLeaves = applications.filter(
-    (a) =>
-      a.applicantType === 'teacher' &&
-      a.submittedByUid === user?.uid &&
-      a.status === 'approved'
-  );
-  const usedByCategory = (cat: string) =>
-    myApprovedTeacherLeaves
-      .filter((a) => a.leaveCategory === cat)
-      .reduce((acc, a) => acc + (a.daysCount || 0), 0);
-
   const visibleApps = applications.filter((a) => a.applicantType === tab);
 
   return (
@@ -294,25 +279,6 @@ export function SignedLeaveModule() {
           </button>
         </div>
       </div>
-
-      {/* Auto-updated Teacher Leave Balance */}
-      {tab === 'teacher' && isStaff && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-          {LEAVE_CATEGORIES.slice(0, 4).map((cat) => {
-            const used = usedByCategory(cat);
-            const remain = Math.max(0, ALLOWANCE[cat] - used);
-            return (
-              <div key={cat} className="bg-white border border-slate-200 rounded-xl p-4">
-                <p className="text-xs text-slate-500 font-devanagari">{cat}</p>
-                <p className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
-                  {remain} <span className="text-xs font-normal text-slate-400">/ {ALLOWANCE[cat]} days left</span>
-                </p>
-                <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">{used} days approved</p>
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 no-print">
         {/* Application Form with Digital Signature Canvas */}
@@ -349,14 +315,24 @@ export function SignedLeaveModule() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Leave Type</label>
-              <select
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Leave Type (बिदाको प्रकार)
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={80}
+                list="leave-type-suggestions"
                 value={form.leaveCategory}
-                onChange={(e) => setForm({ ...form, leaveCategory: e.target.value as LeaveCategory })}
+                onChange={(e) => setForm({ ...form, leaveCategory: e.target.value })}
+                placeholder="जस्तै: भैपरी, बिरामी, काज वा आफैं लेख्नुहोस्..."
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-devanagari"
-              >
-                {LEAVE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+              />
+              <datalist id="leave-type-suggestions">
+                {LEAVE_SUGGESTIONS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Nepali Month</label>

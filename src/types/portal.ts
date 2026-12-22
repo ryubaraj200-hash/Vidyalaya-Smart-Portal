@@ -434,7 +434,7 @@ export type LeaveCategory = 'Casual (भैपरी)' | 'Sick (बिराम�
 export interface SignedLeaveApplication {
   id: string;
   applicantType: 'teacher' | 'student';
-  leaveCategory: LeaveCategory;
+  leaveCategory: string;
   applicantName: string;
   applicantRoleLabel: string;
   studentId?: string;
