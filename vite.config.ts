@@ -26,7 +26,7 @@ export default defineConfig(() => {
           name: 'Vidyalaya Smart Portal',
           short_name: 'Vidyalaya',
           description:
-            'Comprehensive Nepali School Management, Communication & Academic Portal with IEMIS, e-signed leave, marks entry, calendar, and meeting minutes.',
+            'Vidyalaya Smart Portal — Digital academic, communication, and campus administration portal with e-signed leave, marks entry, calendar, and meeting minutes.',
           theme_color: '#0260c4',
           background_color: '#f8fafc',
           display: 'standalone',
